@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BodyHealth as State, Sos } from '../api'
-import { bodyHealth, bodyHistory, incident, serveApi, sos } from '../test/fixtures'
+import { bodyHealth, bodyHistory, bodyWeather, incident, serveApi, sos } from '../test/fixtures'
 import { BodyHealth } from './BodyHealth'
 
 afterEach(() => {
@@ -138,6 +138,7 @@ describe('<BodyHealth />', () => {
   })
 
   it('connects via EventSource SSE and falls back to polling on error', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const instances: Array<{ onopen?: () => void; onmessage?: (e: MessageEvent) => void; onerror?: () => void; close: () => void }> = []
     class MockEventSource {
       onopen?: () => void
@@ -153,9 +154,11 @@ describe('<BodyHealth />', () => {
         return es
       }),
     )
-    serveBody()
+    let polledWeather = { ...bodyWeather, temp_c: 39 }
+    serveApi({ 'GET /api/v1/weather/current': () => ({ body: polledWeather }) })
     render(<BodyHealth />)
     await screen.findByRole('heading', { level: 1, name: 'bodyHealth' })
+    await screen.findByText('39°C')
     expect(instances).toHaveLength(1)
     const instance = instances[0]
 
@@ -178,17 +181,25 @@ describe('<BodyHealth />', () => {
             },
           ],
           sos: [],
+          weather: { ...bodyWeather, temp_c: 48 },
         }),
       } as MessageEvent)
     })
     expect(screen.getByText('Flux SSE')).toBeTruthy()
     expect(screen.getByText('21')).toBeTruthy()
+    expect(screen.getByText('48°C')).toBeTruthy()
 
     act(() => {
       instance.onerror?.()
     })
     expect(instance.close).toHaveBeenCalled()
     expect(screen.getByText('En direct')).toBeTruthy()
+    expect(screen.queryByText('48°C')).toBeNull()
+    polledWeather = { ...bodyWeather, temp_c: 32, alerts: [] }
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    const weatherCard = within(screen.getByRole('region', { name: 'Météo' }))
+    expect(weatherCard.getByText('32°C')).toBeTruthy()
+    expect(weatherCard.getByText('Dégagé')).toBeTruthy()
   })
 
   it('opens the Inspector tab, searches 147 structures, selects one and opens Report modal', async () => {
