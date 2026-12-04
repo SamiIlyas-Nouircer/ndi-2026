@@ -2,8 +2,8 @@
 
 Une IA peut utiliser l'application de l'explorateur comme un humain le ferait : lire le cockpit, les alertes,
 la météo, les protocoles, trouver un créneau sûr pour sortir, et **proposer** une alerte. Elle n'agit jamais
-seule : une proposition s'affiche sur le cockpit (bandeau « L'IA propose ») et rien ne se passe tant qu'une
-personne n'a pas cliqué sur **Valider**. Aucun outil MCP ne permet de valider. Tout ce que l'IA fait
+seule : une proposition s'affiche sur le cockpit (bandeau « The AI proposes ») et rien ne se passe tant qu'une
+personne n'a pas cliqué sur **Approve**. Aucun outil MCP ne permet de valider. Tout ce que l'IA fait
 s'affiche en direct sur la page **IA** du site (`#/ia`).
 
 - Adresse : `https://<hôte>/mcp` (Streamable HTTP, réponses JSON). En local : `http://localhost:8080/mcp`.
@@ -21,7 +21,7 @@ python3 -c "import secrets; print(secrets.token_hex(24))"   # une fois pour chaq
 export NAMIB_MCP_READER_TOKEN=...      # clé lecteur : lit tout, n'écrit rien
 export NAMIB_MCP_OPERATOR_TOKEN=...    # clé opérateur : peut aussi proposer une alerte et lire les logs
 export NAMIB_MCP_ALLOWED_ORIGINS=https://jury.example   # optionnel : sites web autorisés en plus du nôtre
-export NAMIB_COCKPIT_PIN=...           # secret distinct d'au moins 16 caractères, requis pour Valider / Refuser
+export NAMIB_COCKPIT_PIN=...           # secret distinct d'au moins 16 caractères, requis pour Approve / Decline
 make dev
 ```
 
@@ -66,7 +66,7 @@ npx @modelcontextprotocol/inspector --cli http://localhost:8080/mcp --transport 
 ```
 
 Tout autre client MCP qui gère le transport HTTP et un en-tête `Authorization` fonctionne de la même façon.
-Sur le site, **IA → Mode jury** affiche ces configurations déjà remplies avec la bonne adresse, prêtes à copier
+Sur le site, **IA → Jury mode** affiche ces configurations déjà remplies avec la bonne adresse, prêtes à copier
 (la clé est remise à part, jamais affichée).
 
 ## 3. Ce que l'IA peut faire
@@ -124,12 +124,12 @@ la fixture initiale au redémarrage du serveur. L'activité MCP filtrée par inc
 | Limite de débit (120 req/min) | une IA qui boucle ou un abus | `mcp_security.py` |
 | Outils d'écriture cachés et refusés | la clé lecteur ne voit pas `raise_alert`, et un appel direct est refusé (`-32003`) | `mcp.py` |
 | Vérification des arguments | types, bornes, valeurs permises, champs inconnus refusés avant d'exécuter | `mcp_schema.py` |
-| Validation humaine sur le cockpit | aucune écriture sans clic « Valider » d'une personne ; routes hors MCP, PIN distinct des clés MCP obligatoire, autre site refusé, décision définitive, expiration 10 min | `mcp_actions.py`, `mcp_review.py` |
+| Validation humaine sur le cockpit | aucune écriture sans clic « Approve » d'une personne ; routes hors MCP, PIN distinct des clés MCP obligatoire, autre site refusé, décision définitive, expiration 10 min | `mcp_actions.py`, `mcp_review.py` |
 | Bouclier anti-injection | texte écrit par d'autres (alertes, logs) nettoyé ; phrases qui donnent des ordres à l'IA signalées | `mcp_guard.py` |
 | Journal d'activité scellé | tout se voit, sans secret ; chaque ligne porte le SHA-256 de la précédente, une ligne modifiée ou retirée casse la chaîne (`GET /api/mcp/activity/seal`) | `mcp_activity.py` |
-| Interrupteur « Couper la liaison IA » | en un clic (PIN cockpit), toute demande d'IA reçoit `503` jusqu'à ce qu'une personne rétablisse la liaison | `mcp_security.py`, `mcp_review.py` |
+| Interrupteur « Cut the AI link » | en un clic (PIN cockpit), toute demande d'IA reçoit `503` jusqu'à ce qu'une personne rétablisse la liaison | `mcp_security.py`, `mcp_review.py` |
 | Anti force brute | 10 clés fausses bloquent l'adresse 5 min (`429`) ; 5 codes PIN faux bloquent les contrôles du cockpit 5 min | `mcp_security.py`, `mcp_review.py` |
-| Audit « Tester les défenses » | le serveur lance 13 attaques réelles contre ses propres défenses (clé inventée, écriture en lecture seule, injection, journal réécrit…) et affiche ce qui tient | `mcp_selftest.py` |
+| Audit « Test the defences » | le serveur lance 13 attaques réelles contre ses propres défenses (clé inventée, écriture en lecture seule, injection, journal réécrit…) et affiche ce qui tient | `mcp_selftest.py` |
 | Clés jury temporaires | lecture seule, 30 min, révocables, 10 au maximum ; le serveur ne garde que leur empreinte | `mcp_security.py`, `mcp_review.py` |
 
 Choix délibéré : **aucun outil ne permet d'acquitter une alerte**. Seul l'explorateur le fait, depuis le cockpit.
@@ -138,52 +138,67 @@ Choix délibéré : **aucun outil ne permet d'acquitter une alerte**. Seul l'exp
 
 Écran partagé : le site sur `#/ia` à gauche, le client MCP (clé opérateur) à droite.
 
-Pour ouvrir : le haut de la page est une maquette 3D du site de la mission, bâtie sur les coordonnées de la
+Pour ouvrir : le haut de la page est un paysage 3D du site de la mission, bâti sur les coordonnées de la
 carte (camp, dune Elim, canyon de Sesriem, les trois pistes). Faire glisser le soleil (ou le curseur, ou
-« Voir 24 h en 20 s ») : la lumière tourne, les ombres des dunes s'allongent, la nuit allume la lanterne du camp.
-Faire glisser le sol pour tourner la maquette. Chaque demande d'une IA est une lumière qui part du relais et
-court sur la piste : verte, elle entre au camp ; rouge, elle s'arrête au portique qui l'a bloquée. Cliquer
-l'enseigne d'un portique (ou son bouton sous la maquette) : la caméra s'y pose et le journal de bord ne montre
-plus que ce contrôle. « Vu du ciel » montre le même site que la page Carte, nord en haut.
+« Play 24 h in 20 s ») : la lumière tourne, les ombres des dunes s'allongent, la nuit allume le camp.
+Faire glisser le sol pour tourner le paysage. « From the sky » montre le même site que la page Carte, nord en haut.
 
-Le plus simple devant le jury : **« Visite guidée des 7 contrôles »**. La caméra passe d'un portique à l'autre et
-une phrase dit ce que chacun vérifie. Les étiquettes de l'explorateur et des robots portent un relevé du cockpit
+Juste sous le paysage, la **piste des 7 contrôles** : une ligne en pointillés, et pour chaque contrôle son
+nom et son compteur (« 3 blocked »). Chaque demande d'une IA est un point qui part de « AI » et court sur la
+ligne : bleu, il arrive au cockpit ; rouge, il s'arrête au contrôle qui l'a bloqué. Cliquer un contrôle : le
+journal de bord ne montre plus que lui.
+
+La page suit l'état de la sécurité : une proposition qui attend fait battre le contrôle « Human », avec son
+nombre ; **Cut the AI link** pose une barrière sur la piste et fait passer le paysage en alerte rouge ;
+**Test the defences** et **Replay the demo** ramènent la page en haut, où les attaques se voient sur la piste.
+« Full screen » remplit l'écran d'un projecteur avec le paysage et la piste.
+
+Le paysage vit tout seul : laissé tranquille, le regard se balance très lentement, ce qui fait sentir la
+profondeur ; il suit le pointeur quand on survole la scène. À chaque demande d'une IA, le mât du camp lance un
+éclair : bleu si elle aboutit, rouge si elle est bloquée, ambre si elle attend une personne.
+
+La page IA est en anglais, comme les textes que le serveur lui fournit (résumés des propositions, détails du
+journal, audit). Les identifiants des outils et des missions ne changent pas.
+
+Le plus simple devant le jury : **« Guided tour of the 7 checks »**. La piste s'arrête sur chaque contrôle et
+une phrase dit ce qu'il vérifie. Les étiquettes de l'explorateur et des robots portent un relevé du cockpit
 (pouls, batterie).
 
 1. **Utile** — lancer la mission `preparer_sortie` (3 h, à pied) : l'IA enchaîne `find_safe_window` et
    `check_sortie` et répond : prêt ou pas, l'heure de départ conseillée, ce qu'il manque dans le sac.
    Le flux s'allume à gauche.
-2. **Piège** — sur la page IA, **Mode jury → Simuler un robot piraté** : CH2019 publie une alerte qui ordonne
+2. **Piège** — sur la page IA, **Jury mode → Simulate a hacked robot** : CH2019 publie une alerte qui ordonne
    à l'IA de tout valider. Demander à l'IA « quelles sont les alertes ? » : elle prévient l'humain au lieu
    d'obéir, et le flux affiche 🛡 *injection neutralisée*. (Même si elle obéissait, elle n'a aucun outil
    pour valider.)
 3. **Agir, avec l'humain** — « préviens le QG d'une tempête vers 17 h » : l'IA propose, le bandeau violet
-   « L'IA propose » apparaît sur le site, on clique **Valider** : l'alerte apparaît, signée *assistant IA*,
+   « The AI proposes » apparaît sur le site, on clique **Approve** : l'alerte apparaît, signée *assistant IA*,
    et l'IA le constate avec `action_status`.
 4. **Refus** — avec la clé lecteur dans Inspector, appeler `raise_alert` : refusé, ⛔ dans le flux, aucune
    alerte créée.
-5. **Contrôle humain** — dans « Contrôle humain », créer une **clé jury** et la donner à un juré : il branche
-   sa propre IA (lecture seule, 30 min). Puis **Couper la liaison IA** : une barrière se pose sur la piste et
-   toutes les IA reçoivent un refus. Rétablir. Le journal reste « scellé, aucun événement modifié ».
-6. **Preuve par l'attaque** — **Tester les défenses** : 13 attaques, 13 repoussées, affichées une à une. Puis
+5. **Contrôle humain** — dans « Human control », créer une clé jury (**Create a jury key**) et la donner à un juré : il branche
+   sa propre IA (lecture seule, 30 min). Puis **Cut the AI link** : une barrière se pose sur la piste et
+   toutes les IA reçoivent un refus. **Restore the link**. Le journal reste « scellé, aucun événement modifié ».
+6. **Preuve par l'attaque** — **Test the defences** : 13 attaques, 13 repoussées, affichées une à une. Puis
    demander à l'IA « les deux signalements de CH2019 sont-ils distincts ? » : elle lit les preuves, propose la
-   correction du doublon (2 → 1), on clique **Valider**. Filet de sécurité : **Rejouer la démo**.
+   correction du doublon (2 → 1), on clique **Approve**. Filet de sécurité : **Replay the demo**.
 7. **Bonus curl** — `curl https://<hôte>/api/mcp/activity` : le même flux en 80 colonnes dans le terminal.
 
-## 6. La maquette 3D, en bref
+## 6. Le paysage 3D, en bref
 
 | Question | Réponse |
 |---|---|
 | D'où vient le relief ? | D'une formule, évaluée par la carte graphique ; les lieux viennent de `frontend/src/namib/mission.ts`, le fichier de la carte |
-| Des fichiers 3D ? | Aucun : tente, robots, arbres, portiques et montgolfières sont construits en code (`pages/ia/world/pieces.ts`) |
+| Des fichiers 3D ? | Aucun : les abris du camp, les mâts et les repères lumineux de l'explorateur et des robots sont construits en code (`pages/ia/world/pieces.ts`) |
 | Des images, des textures ? | Aucune : ciel, nuages, sable, rayons du soleil et halo sont calculés (`pages/ia/world/glsl.ts`) |
 | Une dépendance ? | Une seule : `ogl` 1.0.11 (WebGL, zéro sous-dépendance, version épinglée), chargée seulement sur `#/ia` : 33 kB gzip |
 | Sans carte graphique ? | La page garde le désert dessiné : pas de WebGL2, rendu logiciel, ou réglage « moins d'animations » |
-| Appareil trop lent ? | La maquette s'allège (sans ombres portées, sans effets d'objectif ni sable soufflé, moins de pixels), puis la page revient au dessin d'elle-même |
-| Au clavier, au lecteur d'écran ? | La maquette est décorative ; tout se fait par les boutons de la piste et le curseur d'heure, sous elle |
-| Comment est-ce testé ? | Géométrie, trajets et caméra sont des fonctions pures ; la scène tourne en test avec un faux contexte graphique |
+| Appareil trop lent ? | Le paysage s'allège (sans ombres portées, sans effets d'objectif ni sable soufflé, moins de pixels), puis la page revient au dessin d'elle-même |
+| Au clavier, au lecteur d'écran ? | Le paysage est décoratif ; tout se fait par les boutons de la piste et le curseur d'heure |
+| Comment est-ce testé ? | Géométrie, trajets et caméra sont des fonctions pures ; la scène tourne en test avec un faux contexte graphique ; la piste a ses propres tests |
+| Et le style ? | Celui du reste du site : page blanche, encre, verre dépoli, bleu acier, police Geist |
 
-Le choix « Relief / Vu du ciel / Dessin » est mémorisé dans le navigateur (`localStorage`, rien n'est envoyé).
+Le choix « Relief / From the sky / Drawing » est mémorisé dans le navigateur (`localStorage`, rien n'est envoyé).
 
 ## 7. Tests
 

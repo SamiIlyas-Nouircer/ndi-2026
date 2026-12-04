@@ -194,8 +194,8 @@ export const hq: HQSummary = {
 
 export const mcpActivity: McpActivity = {
   events: [
-    { id: 3, at: '2026-12-03T12:00:05Z', name: 'raise_alert', caller: 'lecteur', outcome: 'refuse', duration_ms: 0, detail: 'clé opérateur requise' },
-    { id: 2, at: '2026-12-03T12:00:03Z', name: 'list_alerts', caller: 'operateur', outcome: 'injection_neutralisee', duration_ms: 2, detail: '1 passage(s) suspect(s) signalé(s)' },
+    { id: 3, at: '2026-12-03T12:00:05Z', name: 'raise_alert', caller: 'lecteur', outcome: 'refuse', duration_ms: 0, detail: 'operator key required' },
+    { id: 2, at: '2026-12-03T12:00:03Z', name: 'list_alerts', caller: 'operateur', outcome: 'injection_neutralisee', duration_ms: 2, detail: '1 suspicious passage(s) flagged' },
     { id: 1, at: '2026-12-03T12:00:01Z', name: 'get_cockpit', caller: 'operateur', outcome: 'ok', duration_ms: 3, detail: null },
   ],
   total_calls: 3,
@@ -249,7 +249,7 @@ export const proposals: McpActions = {
     {
       id: 'A-1A2B3C',
       tool: 'raise_alert',
-      summary: 'Lever une alerte critique « tempête de sable »',
+      summary: 'Raise an alert (critical, sandstorm)',
       status: 'en_attente',
       created_at: '2026-12-03T12:00:00Z',
       expires_at: '2099-01-01T00:00:00Z',
@@ -259,7 +259,7 @@ export const proposals: McpActions = {
     {
       id: 'A-OLD001',
       tool: 'raise_alert',
-      summary: 'Lever une alerte attention « serpent »',
+      summary: 'Raise an alert (warning, snake)',
       status: 'validee',
       created_at: '2026-12-03T11:00:00Z',
       expires_at: '2026-12-03T11:10:00Z',

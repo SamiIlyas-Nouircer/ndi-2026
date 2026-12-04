@@ -8,9 +8,12 @@ import os
 import secrets
 from collections.abc import AsyncIterator
 from datetime import datetime
+from itertools import count
 from typing import Literal
 
 from fastapi import HTTPException, Request
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import State
 
 from app import alerts
 from app.bodyguard.core.config import EXPLORER_ID, EXPLORER_SECTOR, HISTORY_STEP, MAX_HISTORY_POINTS
@@ -86,14 +89,14 @@ def apply_custom_telemetry(base: Vitals, custom: TelemetryIn | None) -> tuple[Vi
 
 
 def send_sos(
-    request: Request,
+    state: State,
     bh: BodyHealth,
     trigger: Literal["manuel", "automatique"],
     incident: Incident | None,
     log: Logger,
 ) -> Sos:
     """Record an SOS with position and vitals, and push it to the HQ alert banner."""
-    repo: InMemoryStateRepository = request.app.state.care
+    repo: InMemoryStateRepository = state.care
     sos = repo.add_sos(
         Sos(
             id="",
@@ -109,7 +112,7 @@ def send_sos(
     )
     what = incident.title if incident else "SOS manuel de l'explorateur"
     alerts.record(
-        request.app.state.alerts,
+        state.alerts,
         alerts.AlertIn(
             kind="manual",
             severity="critical",
@@ -143,9 +146,8 @@ def _live_jitter(vitals: Vitals, resp_rate: int, activity_score: int) -> tuple[V
     )
 
 
-def build_summary(request: Request, at: datetime, log: Logger) -> BodyHealth:
+def build_summary(state: State, at: datetime, log: Logger) -> BodyHealth:
     """Build complete unified BODYGUARD health summary, running hybrid detection and 15s escalation."""
-    state = request.app.state
     repo: InMemoryStateRepository = state.care
     triggered = repo.maybe_advance_auto_simulation(at)
     if triggered:
@@ -243,9 +245,12 @@ def build_summary(request: Request, at: datetime, log: Logger) -> BodyHealth:
 
     esc = result.escalation
     if esc.status == "awaiting_confirmation" and esc.remaining_s == 0:
-        send_sos(request, result, "automatique", repo.find(esc.incident_id), log)
-        result.escalation = repo.escalation(at)
-        result.emergency_history = repo.emergency_history_list()
+        with repo.lock:
+            # Recheck in case another evaluation sent the SOS or the operator acknowledged the incident.
+            if repo.escalation(at) == esc:
+                send_sos(state, result, "automatique", repo.find(esc.incident_id), log)
+            result.escalation = repo.escalation(at)
+            result.emergency_history = repo.emergency_history_list()
     return result
 
 
@@ -298,7 +303,7 @@ def handle_sensor(data: SensorIn, request: Request, clock: Clock, log: Logger) -
         )
     else:
         log.info("capteur santé connecté", component="bodyhealth")
-    return build_summary(request, clock(), log)
+    return build_summary(request.app.state, clock(), log)
 
 
 def handle_custom_telemetry(data: TelemetryIn, request: Request, clock: Clock, log: Logger) -> BodyHealth:
@@ -309,7 +314,7 @@ def handle_custom_telemetry(data: TelemetryIn, request: Request, clock: Clock, l
         component="bodyhealth",
         action="reset" if data.clear else "override",
     )
-    return build_summary(request, clock(), log)
+    return build_summary(request.app.state, clock(), log)
 
 
 def handle_report(data: ManualReportIn, request: Request, clock: Clock, log: Logger) -> BodyHealth:
@@ -323,7 +328,7 @@ def handle_report(data: ManualReportIn, request: Request, clock: Clock, log: Log
         report_id=report.id,
         structures=",".join(report.structure_keys),
     )
-    return build_summary(request, at, log)
+    return build_summary(request.app.state, at, log)
 
 
 def handle_scenario(data: ScenarioIn, request: Request, clock: Clock, log: Logger) -> BodyHealth:
@@ -332,7 +337,7 @@ def handle_scenario(data: ScenarioIn, request: Request, clock: Clock, log: Logge
     repo: InMemoryStateRepository = request.app.state.care
     repo.start(data.scenario_id, clock())
     log.info("scénario santé", component="bodyhealth", scenario=data.scenario_id or "arrêt")
-    return build_summary(request, clock(), log)
+    return build_summary(request.app.state, clock(), log)
 
 
 def handle_random_scenario(request: Request, clock: Clock, log: Logger) -> BodyHealth:
@@ -340,7 +345,7 @@ def handle_random_scenario(request: Request, clock: Clock, log: Logger) -> BodyH
     at = clock()
     chosen = repo.start_random_scenario(at)
     log.info("scénario aléatoire déclenché", component="bodyhealth", scenario=chosen)
-    return build_summary(request, at, log)
+    return build_summary(request.app.state, at, log)
 
 
 def handle_auto_simulation(data: AutoSimIn, request: Request, clock: Clock, log: Logger) -> BodyHealth:
@@ -353,7 +358,7 @@ def handle_auto_simulation(data: AutoSimIn, request: Request, clock: Clock, log:
         enabled=data.enabled,
         interval_s=data.interval_s,
     )
-    return build_summary(request, at, log)
+    return build_summary(request.app.state, at, log)
 
 
 def handle_reset(request: Request, clock: Clock, log: Logger) -> BodyHealth:
@@ -362,7 +367,7 @@ def handle_reset(request: Request, clock: Clock, log: Logger) -> BodyHealth:
     repo: InMemoryStateRepository = request.app.state.care
     repo.reset(at, snap.position.lat, snap.position.lon)
     log.info("réinitialisation bodyhealth", component="bodyhealth")
-    return build_summary(request, at, log)
+    return build_summary(request.app.state, at, log)
 
 
 def handle_ack_incident(incident_id: str, request: Request, log: Logger) -> Incident:
@@ -381,9 +386,9 @@ def handle_resolve_incident(incident_id: str, request: Request, log: Logger) -> 
 
 def handle_trigger_sos(data: SosIn, request: Request, clock: Clock, log: Logger) -> Sos:
     repo: InMemoryStateRepository = request.app.state.care
-    bh = build_summary(request, clock(), log)
+    bh = build_summary(request.app.state, clock(), log)
     incident = _found(repo.find(data.incident_id), "incident") if data.incident_id else None
-    return send_sos(request, bh, "manuel", incident, log)
+    return send_sos(request.app.state, bh, "manuel", incident, log)
 
 
 def handle_ack_sos(sos_id: str, request: Request) -> Sos:
@@ -400,27 +405,27 @@ async def sse_stream(
     max_events: int | None = None,
 ) -> AsyncIterator[str]:
     """Yield SSE frames pushing `summary`, `history`, and `emergency_history` every second."""
-    repo: InMemoryStateRepository = request.app.state.care
-    sent = 0
-    try:
-        while max_events is None or sent < max_events:
-            if await request.is_disconnected():
-                break
-            at = clock()
-            summary = build_summary(request, at, log)
-            history = build_history(request, at, points=24)
-            weather = get_weather_advisory(request.app.state.sim, at, log, default_live=True)
-            payload = {
-                "summary": summary.model_dump(mode="json"),
-                "history": [p.model_dump(mode="json") for p in history],
-                "emergency_history": [e.model_dump(mode="json") for e in summary.emergency_history],
-                "sos": [s.model_dump(mode="json") for s in repo.history()],
-                "weather": weather.model_dump(mode="json"),
-            }
-            sent += 1
-            yield f"id: {sent}\ndata: {json.dumps(payload)}\n\n"
-            if max_events is not None and sent >= max_events:
-                break
-            await asyncio.sleep(interval_s)
-    except asyncio.CancelledError:
-        return
+    if max_events is not None and not 1 <= max_events <= 100:
+        raise ValueError("max_events must be between 1 and 100")
+
+    state = request.app.state
+    repo: InMemoryStateRepository = state.care
+    delay = max(interval_s, 1.0) if max_events is None else interval_s
+    for number in count(1):
+        if await request.is_disconnected():
+            break
+        at = clock()
+        summary = build_summary(state, at, log)
+        history = build_history(request, at, points=24)
+        weather = await run_in_threadpool(get_weather_advisory, state.sim, at, log, default_live=True)
+        payload = {
+            "summary": summary.model_dump(mode="json"),
+            "history": [p.model_dump(mode="json") for p in history],
+            "emergency_history": [e.model_dump(mode="json") for e in summary.emergency_history],
+            "sos": [s.model_dump(mode="json") for s in repo.history()],
+            "weather": weather.model_dump(mode="json"),
+        }
+        yield f"id: {number}\ndata: {json.dumps(payload)}\n\n"
+        if max_events is not None and number >= max_events:
+            break
+        await asyncio.sleep(delay)

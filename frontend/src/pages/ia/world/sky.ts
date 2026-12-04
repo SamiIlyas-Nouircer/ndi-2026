@@ -19,7 +19,7 @@ export function direction(bearing: number, elevation: number): [number, number, 
 
 // The disc stays low in the frame so it can be grabbed; the light it casts climbs much higher,
 // as a real sun does, so the dunes are modelled by it all day long.
-export const discElevation = (climb: number) => (-1.4 + 10.4 * climb) * RAD
+export const discElevation = (climb: number) => (-1.4 + 8.6 * climb) * RAD
 export const lightElevation = (climb: number) => (7 + 30 * climb) * RAD
 
 export function hexToRgb(hex: string): [number, number, number] {

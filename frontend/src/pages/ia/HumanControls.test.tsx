@@ -11,7 +11,7 @@ afterEach(() => {
   setPin('')
 })
 
-const typePin = (pin: string) => fireEvent.input(screen.getByLabelText('Code PIN du cockpit'), { target: { value: pin } })
+const typePin = (pin: string) => fireEvent.input(screen.getByLabelText('Cockpit PIN'), { target: { value: pin } })
 
 const requestTo = (fetch: ReturnType<typeof serveApi>, path: string, method: string) =>
   fetch.mock.calls.find(([url, init]) => String(url) === path && init?.method === method)
@@ -22,8 +22,8 @@ describe('<HumanControls />', () => {
     const fetch = serveApi({ 'POST /api/mcp/control/link': () => ({ body: { link_active: false } }) })
     render(<HumanControls linkActive juryKeys={0} endpoint="https://namib.example/mcp" onChange={onChange} />)
     typePin('dunes-and-cactus-cockpit-pin')
-    fireEvent.click(screen.getByRole('button', { name: 'Couper la liaison IA' }))
-    expect(await screen.findByText(/Liaison coupée : plus aucune IA/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cut the AI link' }))
+    expect(await screen.findByText(/Link cut: no AI/)).toBeTruthy()
     const call = requestTo(fetch, '/api/mcp/control/link', 'POST')
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ active: false })
     const headers = (call?.[1]?.headers ?? {}) as Record<string, string>
@@ -34,9 +34,9 @@ describe('<HumanControls />', () => {
   it('turns the link back on', async () => {
     serveApi({ 'POST /api/mcp/control/link': () => ({ body: { link_active: true } }) })
     render(<HumanControls linkActive={false} juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
-    expect(screen.getByText('Liaison IA coupée')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Rétablir la liaison' }))
-    expect(await screen.findByText('Liaison rétablie.')).toBeTruthy()
+    expect(screen.getByText('AI link cut')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore the link' }))
+    expect(await screen.findByText('Link restored.')).toBeTruthy()
   })
 
   it('creates a jury key, shows it once with a ready config, and revokes keys', async () => {
@@ -50,15 +50,15 @@ describe('<HumanControls />', () => {
       'DELETE /api/mcp/control/jury-keys': () => ({ body: { revoked: 2 } }),
     })
     render(<HumanControls linkActive juryKeys={2} endpoint="https://namib.example/mcp" onChange={() => {}} />)
-    expect(screen.getByText(/2 clés actives\./)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Créer une clé jury' }))
+    expect(screen.getByText(/2 active keys\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Create a jury key' }))
     expect(await screen.findByText('jury_abc123')).toBeTruthy()
-    expect(screen.getByText(/Elle ne sera plus affichée ensuite/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Copier la configuration avec cette clé' }))
-    expect(await screen.findByText('Configuration copiée')).toBeTruthy()
+    expect(screen.getByText(/It will not be shown again/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the configuration with this key' }))
+    expect(await screen.findByText('Configuration copied')).toBeTruthy()
     expect(String((writeText.mock.calls[0] as unknown[])[0])).toContain('Bearer jury_abc123')
-    fireEvent.click(screen.getByRole('button', { name: 'Tout révoquer' }))
-    expect(await screen.findByText('2 clés jury révoquées.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke all' }))
+    expect(await screen.findByText('2 jury keys revoked.')).toBeTruthy()
     expect(screen.queryByText('jury_abc123')).toBeNull()
   })
 
@@ -69,12 +69,12 @@ describe('<HumanControls />', () => {
       'DELETE /api/mcp/control/jury-keys': () => ({ body: { revoked: 1 } }),
     })
     render(<HumanControls linkActive juryKeys={1} endpoint="/mcp" onChange={() => {}} />)
-    expect(screen.getByText(/1 clé active\./)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Créer une clé jury' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Copier la configuration avec cette clé' }))
-    expect(await screen.findByRole('button', { name: 'Copier la configuration avec cette clé' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Tout révoquer' }))
-    expect(await screen.findByText('1 clé jury révoquée.')).toBeTruthy()
+    expect(screen.getByText(/1 active key\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Create a jury key' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy the configuration with this key' }))
+    expect(await screen.findByRole('button', { name: 'Copy the configuration with this key' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke all' }))
+    expect(await screen.findByText('1 jury key revoked.')).toBeTruthy()
   })
 
   it('replays the jury demo, once at a time', async () => {
@@ -84,17 +84,17 @@ describe('<HumanControls />', () => {
     })
     render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
     typePin('dunes-and-cactus-cockpit-pin')
-    fireEvent.click(screen.getByRole('button', { name: 'Rejouer la démo' }))
-    expect(await screen.findByText(/Rediffusion lancée/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Replay the demo' }))
+    expect(await screen.findByText(/Replay started/)).toBeTruthy()
     expect(requestTo(fetch, '/api/mcp/control/demo', 'POST')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Rejouer la démo' }))
-    expect(await screen.findByText('Une rediffusion est déjà en cours.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Replay the demo' }))
+    expect(await screen.findByText('A replay is already running.')).toBeTruthy()
   })
 
   it('audits the defences and shows each attack with what stopped it', async () => {
     const checks = [
-      { attack: 'Inventer une clé', defence: 'clé refusée', held: true },
-      { attack: 'Réécrire une ligne du journal', defence: 'détectée', held: false },
+      { attack: 'Make up a key', defence: 'key refused', held: true },
+      { attack: 'Rewrite a line of the log', defence: 'detected', held: false },
     ]
     let all = true
     serveApi({
@@ -105,52 +105,52 @@ describe('<HumanControls />', () => {
       }),
     })
     const { container } = render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Tester les défenses' }))
-    expect(await screen.findByText('2 attaques lancées, 2 repoussées.')).toBeTruthy()
-    expect(screen.getByText('clé refusée')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Test the defences' }))
+    expect(await screen.findByText('2 attacks launched, 2 repelled.')).toBeTruthy()
+    expect(screen.getByText('key refused')).toBeTruthy()
     expect(container.querySelectorAll('.audit li.held')).toHaveLength(2)
     all = false
-    fireEvent.click(screen.getByRole('button', { name: 'Tester les défenses' }))
-    expect(await screen.findByText('Attention : 1 défense(s) n’ont pas tenu.')).toBeTruthy()
-    expect(container.querySelector('.audit li.failed')?.textContent).toContain('défense en échec')
+    fireEvent.click(screen.getByRole('button', { name: 'Test the defences' }))
+    expect(await screen.findByText('Warning: 1 defence(s) did not hold.')).toBeTruthy()
+    expect(container.querySelector('.audit li.failed')?.textContent).toContain('defence failed')
   })
 
   it('explains a brute-force lockout', async () => {
     serveApi({ 'POST /api/mcp/control/selftest': () => ({ status: 429 }) })
     render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Tester les défenses' }))
-    expect(await screen.findByText('Trop de codes faux : contrôles bloqués 5 minutes.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Test the defences' }))
+    expect(await screen.findByText('Too many wrong codes: controls locked for 5 minutes.')).toBeTruthy()
   })
 
   it('offers the sealed log as a file', async () => {
     serveApi()
     render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
-    const link = await screen.findByRole('link', { name: 'Télécharger le journal scellé' })
+    const link = await screen.findByRole('link', { name: 'Download the sealed log' })
     expect(link.getAttribute('href')).toBe('/api/mcp/activity/export')
   })
 
   it.each([
-    [403, 'Refusé : code PIN du cockpit incorrect.'],
-    [409, 'Déjà 10 clés jury actives : révoquez-les d’abord.'],
-    [503, 'Indisponible : configurez un code PIN distinct sur le serveur.'],
-    [500, 'Échec : HTTP 500'],
+    [403, 'Refused: wrong cockpit PIN.'],
+    [409, 'Already 10 active jury keys: revoke them first.'],
+    [503, 'Unavailable: set a separate PIN on the server.'],
+    [500, 'Failed: HTTP 500'],
   ])('explains a refused control (%i)', async (status, text) => {
     serveApi({ 'POST /api/mcp/control/jury-keys': () => ({ status }) })
     render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Créer une clé jury' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create a jury key' }))
     expect(await screen.findByText(text)).toBeTruthy()
   })
 
   it('shows that the log is sealed, or where it was altered', async () => {
     serveApi()
     const { unmount } = render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
-    expect(await screen.findByText(/Journal scellé : 3 événements vérifiés/)).toBeTruthy()
+    expect(await screen.findByText(/Sealed log: 3 events checked/)).toBeTruthy()
     unmount()
     serveApi({
       'GET /api/mcp/activity/seal': () => ({ body: { intact: false, checked: 3, head: 'x', broken_at: 2 } }),
     })
     render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
-    expect(await screen.findByText('Journal altéré : la chaîne est rompue à l’événement 2.')).toBeTruthy()
+    expect(await screen.findByText('Log altered: the chain is broken at event 2.')).toBeTruthy()
   })
 
   it('reports a log whose end was cut', async () => {
@@ -158,7 +158,7 @@ describe('<HumanControls />', () => {
       'GET /api/mcp/activity/seal': () => ({ body: { intact: false, checked: 1, head: 'x', broken_at: -1 } }),
     })
     render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
-    expect(await screen.findByText('Journal altéré : la chaîne est rompue.')).toBeTruthy()
+    expect(await screen.findByText('Log altered: the chain is broken.')).toBeTruthy()
   })
 })
 
@@ -171,8 +171,26 @@ describe('cut link on the line of defense', () => {
       }),
     })
     const { container } = render(<Assistant />)
-    expect(await screen.findByText('Liaison coupée.')).toBeTruthy()
+    expect(await screen.findByText('Link cut.')).toBeTruthy()
     expect(container.querySelector('.ridge.is-cut .ridge-barrier')).toBeTruthy()
-    expect(container.querySelector('.ridge-stop.is-blocked')?.textContent).toContain('IA')
+    expect(container.querySelector('.ridge-stop.is-blocked')?.textContent).toContain('AI')
+  })
+
+  it('tells the page when the audit starts, ends or fails, so the model can show it', async () => {
+    const told = vi.fn()
+    serveApi({
+      'POST /api/mcp/control/selftest': () => ({ body: { held: 2, total: 2, checks: [{ name: 'a', held: true, detail: '' }, { name: 'b', held: true, detail: '' }] } }),
+    })
+    const { unmount } = render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} onAudit={told} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Test the defences' }))
+    await vi.waitFor(() => expect(told).toHaveBeenLastCalledWith({ running: false, held: 2, total: 2 }))
+    expect(told).toHaveBeenNthCalledWith(1, { running: true })
+    unmount()
+
+    told.mockClear()
+    serveApi({ 'POST /api/mcp/control/selftest': () => ({ status: 429 }) })
+    render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} onAudit={told} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Test the defences' }))
+    await vi.waitFor(() => expect(told).toHaveBeenLastCalledWith(null))
   })
 })

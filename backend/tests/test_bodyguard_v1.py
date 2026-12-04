@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 from datetime import timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
 from app.bodyguard.data.anatomy_catalog import ANATOMY_BY_KEY, ANATOMY_STRUCTURES, is_valid_structure
 from app.bodyguard.data.incidents import INCIDENTS
 from app.bodyguard.services import weather_service
+from app.bodyguard.services.state_service import sse_stream
 
 
 def test_catalog_has_all_147_structures_and_valid_incident_keys():
@@ -165,6 +169,12 @@ def test_sse_stream_emits_summary_history_and_emergency_history(client):
     assert set(payload) >= {"summary", "history", "emergency_history", "sos", "weather"}
     assert payload["summary"]["explorer_id"] == "EXP-NAMIB"
     assert len(payload["history"]) == 24
+
+
+def test_sse_stream_propagates_cancellation(app, clock, logger):
+    request = SimpleNamespace(app=app, is_disconnected=AsyncMock(side_effect=asyncio.CancelledError))
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(anext(sse_stream(request, clock, logger)))
 
 
 def test_random_scenarios_and_auto_simulation_engine(client, clock):

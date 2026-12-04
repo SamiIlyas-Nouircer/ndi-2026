@@ -1,94 +1,110 @@
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties, type PointerEvent } from 'react'
 import type { McpEvent, McpOutcome } from '../../api'
-import { journey, STOPS, stopIndex, tally, type StopId } from './gates'
+import { arrivals, count, journey, STOPS, stopIndex, tally, type Audit, type Packet, type StopId } from './gates'
 import { Icon } from './icons'
 
-const LAST = STOPS.length - 1
+const KEPT = 14 // requests kept on the track at once
 
-// The track winds across the sand: one and a half waves. The same formula places the
-// checkpoints and moves the marker in CSS (top = 34px - 14px * sin(t * 3π)).
-const TRACK = Array.from({ length: 61 }, (_, i) => {
-  const t = i / 60
-  return `${i ? 'L' : 'M'}${(t * 100).toFixed(2)} ${(34 - 14 * Math.sin(t * 3 * Math.PI)).toFixed(2)}`
-}).join(' ')
-
-const at = (i: number) => ({ '--t': i / LAST }) as CSSProperties
-
-// The line of defense: the path a request travels on the server. The latest request is a
-// marker that runs along the track and stops where the server stopped it. Each checkpoint
-// can be opened to see what it guards and to filter the logbook.
+// The line of defense: the path a request travels on the server, drawn as a dashed track with
+// its seven checkpoints, each with its name and what it has counted. Every new request is a
+// marker that runs along the track and stops where the server stopped it. Each checkpoint can
+// be opened to see what it guards and to filter the logbook.
 export function Ridge({
-  latest,
+  events,
   byOutcome,
   cut = false,
   selected = null,
   onSelect = () => {},
+  waiting = 0,
+  audit = null,
 }: {
-  latest: McpEvent | null
+  events: McpEvent[] // the activity of the assistants, newest first
   byOutcome: Partial<Record<McpOutcome, number>>
   cut?: boolean
   selected?: StopId | null
   onSelect?: (stop: StopId | null) => void
+  waiting?: number // proposals that wait for a person
+  audit?: Audit | null // the audit of the defences, while it runs and just after
 }) {
+  const latest = events[0] ?? null
+  const [flow, setFlow] = useState<{ seen: number | null; packets: Packet[] }>({ seen: null, packets: [] })
+  // The feed was read again: the new requests join the ones still on the track.
+  if (latest && latest.id !== flow.seen) {
+    setFlow({ seen: latest.id, packets: [...flow.packets, ...arrivals(events, flow.seen)].slice(-KEPT) })
+  }
+  // The card leans a little toward the pointer (in CSS, where the device has one and motion is welcome).
+  const lean = (e: PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    if (box.width <= 0 || box.height <= 0) return
+    e.currentTarget.style.setProperty('--tx', (((e.clientX - box.left) / box.width) * 2 - 1).toFixed(2))
+    e.currentTarget.style.setProperty('--ty', (((e.clientY - box.top) / box.height) * 2 - 1).toFixed(2))
+  }
+  const level = (e: PointerEvent<HTMLElement>) => {
+    e.currentTarget.style.removeProperty('--tx')
+    e.currentTarget.style.removeProperty('--ty')
+  }
   const j = latest ? journey(latest.outcome) : null
   const end = j ? stopIndex(j.stop) : -1
   const open = STOPS.find((s) => s.id === selected)
   return (
-    <figure className={`ridge${cut ? ' is-cut' : ''}`}>
+    <figure className={`ridge${cut ? ' is-cut' : ''}`} onPointerMove={lean} onPointerLeave={level}>
       <div className="ridge-track">
-        <svg className="ridge-path" viewBox="0 0 100 68" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          <path d={TRACK} />
-        </svg>
-        {cut && <span className="ridge-barrier" style={at(0.5)} aria-hidden="true" />}
-        {latest && j && (
+        {cut && <span className="ridge-barrier" aria-hidden="true" />}
+        {flow.packets.map((p) => (
           <span
-            key={latest.id}
-            className={`ridge-packet tone-${j.tone}`}
-            style={{ '--to': end / LAST } as CSSProperties}
+            key={p.id}
+            className={`ridge-packet tone-${p.tone}`}
+            style={{ '--to': p.to, '--wait': `${p.wait}s` } as CSSProperties}
             aria-hidden="true"
           />
-        )}
+        ))}
         <ol className="ridge-stops">
           {STOPS.map((s, i) => {
             const here = j?.stop === s.id ? ` is-${j.tone}` : ''
             const flagged = j?.flagged === s.id ? ' is-flagged' : ''
             const passed = i < end && !flagged ? ' is-passed' : ''
             const chosen = selected === s.id ? ' is-open' : ''
+            const asked = s.id === 'humain' && waiting > 0
             return (
-              <li key={s.id} className={`ridge-stop${here}${flagged}${passed}${chosen}`} style={at(i)}>
+              <li key={s.id} className={`ridge-stop${here}${flagged}${passed}${chosen}${asked ? ' is-asked' : ''}`}>
                 <button
                   type="button"
                   className="ridge-node"
                   aria-pressed={selected === s.id}
-                  aria-label={`Contrôle ${s.label} : ${s.role}`}
+                  aria-label={`${s.label} check: ${s.role}${asked ? `, ${waiting} waiting` : ''}`}
                   onClick={() => onSelect(selected === s.id ? null : s.id)}
                 >
-                  <Icon name={s.id} size={25} />
+                  <Icon name={s.id} size={21} />
+                  {asked && <em>{waiting}</em>}
                 </button>
                 <span className="ridge-label">{s.label}</span>
-                <span className="ridge-count">{tally(s.id, byOutcome)}</span>
+                <span className={`ridge-count${count(s.id, byOutcome) ? ' has-some' : ''}`}>{tally(s.id, byOutcome)}</span>
               </li>
             )
           })}
         </ol>
       </div>
       <figcaption aria-live="polite">
-        {cut ? (
+        {audit ? (
           <>
-            <strong>Liaison coupée.</strong> Aucune IA ne peut joindre le site tant qu'une personne ne la rétablit
-            pas.
+            <strong>Defence audit.</strong>{' '}
+            {audit.running ? 'The server is attacking itself…' : `${audit.total} attacks launched, ${audit.held} repelled.`}
+          </>
+        ) : cut ? (
+          <>
+            <strong>Link cut.</strong> No AI can reach the site until a person restores it.
           </>
         ) : open ? (
           <>
-            <strong>{open.label}</strong> : {open.role}. {tally(open.id, byOutcome)}. Le journal de bord ne montre
-            plus que ce contrôle.
+            <strong>{open.label}</strong>: {open.role}. {tally(open.id, byOutcome)}. The logbook now shows this
+            check only.
           </>
         ) : latest && j ? (
           <>
-            Dernière demande, <strong>{latest.name}</strong> : {j.sentence}.
+            Latest request, <strong>{latest.name}</strong>: {j.sentence}.
           </>
         ) : (
-          "Aucune demande pour l'instant. Branchez une IA pour la voir passer les contrôles."
+          'No request yet. Connect an AI to watch it go through the checks.'
         )}
       </figcaption>
     </figure>

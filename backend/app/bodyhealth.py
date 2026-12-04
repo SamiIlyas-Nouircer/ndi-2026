@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
+from starlette.datastructures import State
 
 from app import textmode
 from app.bodyguard.core.config import HISTORY_STEP, MAX_HISTORY_POINTS, ZONES
@@ -86,14 +87,14 @@ def get_care(request: Request) -> InMemoryStateRepository:
 Care = Annotated[InMemoryStateRepository, Depends(get_care)]
 
 
-def build(request: Request, at: datetime, log: Logger) -> BodyHealth:
-    return build_summary(request, at, log)
+def build(state: State, at: datetime, log: Logger) -> BodyHealth:
+    return build_summary(state, at, log)
 
 
 @router.get("")
 def body_health(request: Request, now: Now, log: Log) -> BodyHealth:
     """Vital signs, overall risk, affected body zones, incidents with first aid, escalation."""
-    result = build_summary(request, now(), log)
+    result = build(request.app.state, now(), log)
     if textmode.is_terminal(request):
         return textmode.text(render(result))
     return result

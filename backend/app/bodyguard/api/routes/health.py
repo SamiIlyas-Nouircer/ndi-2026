@@ -51,7 +51,7 @@ router = APIRouter(prefix="/api/v1", tags=["bodyguard-v1"])
 @router.get("/health/summary")
 def health_summary(request: Request, now: Now, log: Log) -> BodyHealth:
     """Unified explorer health summary with vitals, 3D structures, incidents, and escalation."""
-    result = build_summary(request, now(), log)
+    result = build_summary(request.app.state, now(), log)
     if textmode.is_terminal(request):
         from app.bodyhealth import render
 
