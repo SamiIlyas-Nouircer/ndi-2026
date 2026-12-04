@@ -24,6 +24,7 @@ from app import (
     incidents,
     mcp,
     middleware,
+    mission_telemetry,
     textmode,
     vigilance,
 )
@@ -48,7 +49,9 @@ async def monitor_bodyhealth(app: FastAPI) -> None:
     state = app.state
     while True:
         await sleep(BODYHEALTH_POLL_SECONDS)
-        await to_thread.run_sync(bodyhealth.build, state, state.clock(), state.log)
+        at = state.clock()
+        await to_thread.run_sync(state.mission.advance, at)
+        await to_thread.run_sync(bodyhealth.build, state, at, state.log)
 
 
 @asynccontextmanager
@@ -72,6 +75,7 @@ def create_app(
     app.state.log = logger or Logger(LogStore())
     app.state.clock = clock
     app.state.sim = sim or Simulator()
+    app.state.mission = mission_telemetry.MissionStore()
     app.state.alerts = alerts.AlertStore()
     app.state.checklist = checklist.ChecklistStore()
     app.state.vigilance = vigilance.VigilanceStore()
@@ -83,7 +87,19 @@ def create_app(
 
     middleware.install(app)
     # One router per workstream. Keep the SPA catch-all route below last.
-    for module in (admin, cockpit, alerts, checklist, vigilance, bodyhealth, escape, hq, incidents, mcp):
+    for module in (
+        admin,
+        cockpit,
+        alerts,
+        checklist,
+        vigilance,
+        bodyhealth,
+        escape,
+        hq,
+        incidents,
+        mcp,
+        mission_telemetry,
+    ):
         app.include_router(module.router)
 
     @app.get("/api/health", tags=["meta"])
