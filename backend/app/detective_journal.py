@@ -16,6 +16,7 @@ import threading
 from typing import Any
 
 SCHEMA = """
+BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS detective_decisions (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT NOT NULL UNIQUE,
@@ -30,6 +31,7 @@ BEGIN SELECT RAISE(ABORT, 'detective_decisions is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS detective_decisions_no_delete
 BEFORE DELETE ON detective_decisions
 BEGIN SELECT RAISE(ABORT, 'detective_decisions is append-only'); END;
+COMMIT;
 """
 
 
@@ -58,8 +60,13 @@ class DecisionJournal:
     def _conn(self) -> sqlite3.Connection:
         # Opened on first use: creating the app never touches the disk.
         if self._db is None:
-            self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
-            self._db.executescript(SCHEMA)
+            db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+            try:
+                db.executescript(SCHEMA)
+            except sqlite3.Error:
+                db.close()
+                raise
+            self._db = db
         return self._db
 
     def close(self) -> None:
