@@ -7,7 +7,6 @@ const LINKS: [string, string][] = [
   ['Santé', '#/bodyhealth'],
   ['Check-list', '#/checklist'],
   ['QG', '#/hq'],
-  ['Pingu', '#/game'],
 ]
 
 // Fixed header: logo, glass link pill (« Mission » active over the photo, « Copilote » on the
@@ -26,6 +25,9 @@ export function Nav({ theme }: { theme: 'light' | 'dark' }) {
         ))}
       </nav>
       <div className={s.right}>
+        <a className={s.account} href="#/game">
+          <span className={`t ${s.ui}`}>Pingu</span>
+        </a>
         <a className={s.account} href="#/">
           <img className={s.icon} src={`${ASSET}/icon-account.svg`} alt="" />
           <span className={`t ${s.ui}`}>Cockpit</span>

@@ -18,7 +18,7 @@ export function Game() {
 
   return (
     <div className="game-page">
-      <a className="game-back" href="#/">← Cockpit</a>
+      <a className="game-back" data-pingu-exit href="#/">← Cockpit</a>
       <header>
         <h1>Le pingouin prend la page !</h1>
         <p>Pingu is racing down a page made of HTML platforms. Keep moving before the page catches him.</p>
@@ -32,7 +32,7 @@ export function Game() {
           <h2>Une page pas comme les autres</h2>
           <p>HTML tags become a new route each run. Descend across randomized moving platforms, avoid glowing magma ledges, collect cooling water globules, watch for an oasis, and reach the footer to unlock Level 2.</p>
           <p>Headings, forms, images, and links become tag-made hazards. Buttons spring Pingu back into the air.</p>
-          <img className="challenge-image" alt="Desert challenge illustration" /><span className="tag">sun</span><span className="tag">desert</span><span className="tag">runner</span>
+          <img className="challenge-image" src="/game/sprites/oasis.svg" alt="Desert oasis" /><span className="tag">sun</span><span className="tag">desert</span><span className="tag">runner</span>
         </section>
         <article id="rules">
           <h2>Survival rules</h2>

@@ -30,4 +30,13 @@ describe('Pingu game route', () => {
     document.getElementById('journal')!.dispatchEvent(submit)
     expect(submit.defaultPrevented).toBe(true)
   })
+
+  it('allows the cockpit link to work during a run', () => {
+    render(<Game />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start descending' }))
+    const exit = screen.getByRole('link', { name: '← Cockpit' })
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    exit.dispatchEvent(click)
+    expect(click.defaultPrevented).toBe(false)
+  })
 })

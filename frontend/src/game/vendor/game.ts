@@ -190,7 +190,9 @@ export class Game {
       if (this.state === 'playing') this.pause();
     };
     this.onLinkClick = (event) => {
-      if (this.state === 'playing' && (event.target as Element).closest('a')) event.preventDefault();
+      if (this.state === 'playing' && event.target instanceof Element && event.target.closest('a:not([data-pingu-exit])')) {
+        event.preventDefault();
+      }
     };
     this.onWheel = (event) => {
       if (this.state === 'playing') event.preventDefault();
