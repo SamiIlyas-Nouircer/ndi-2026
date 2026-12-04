@@ -36,8 +36,8 @@ def test_raise_alert_only_files_a_proposal(client, app, operator):
     proposal = propose(client, operator)
     assert proposal["status"] == "en_attente"
     assert proposal["id"].startswith("A-")
-    assert "alerte critique « tempête de sable »" in proposal["summary"]
-    assert "cannot validate it yourself" in proposal["next_step"]
+    assert "alert (critical, sandstorm)" in proposal["summary"]
+    assert "cannot approve it yourself" in proposal["next_step"]
     assert app.state.alerts.list() == []
     listed = client.get("/api/mcp/actions").json()
     assert listed["pin_required"] is True

@@ -198,8 +198,8 @@ export const LAND_FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 in vec3 vAt;
 out vec4 colour;
-uniform vec3 uLight, uLit, uShade, uPan, uSun;
-uniform float uSteps;
+uniform vec3 uLight, uLit, uShade, uPan, uSun, uTop;
+uniform float uSteps, uNight;
 ${LAND}
 ${GRAIN}
 ${AIR}
@@ -233,9 +233,14 @@ void main() {
   vec3 bright = mix(mix(uSand, uLit, here.y), uPan, pan);
   vec3 dark = mix(mix(mix(uSand, uShade, .5), uShade, here.y), mix(uPan, uShade, .45), pan);
   dark = mix(dark, uShade * .72, here.z);
-  // A little sky light on the faces that look up, so shaded dunes keep their volume.
-  dark *= .86 + .2 * n.y;
-  bright *= .93 + .1 * clamp(facing, 0., 1.);
+  // The lit faces are modelled by the angle of the light; the shaded ones take the cool colour
+  // of the sky from above and a warm bounce from the sand around them.
+  bright *= .8 + .3 * clamp(facing, 0., 1.);
+  dark *= .82 + .22 * n.y;
+  dark = mix(dark, uTop * .55 + dark * .5, .22 * n.y * (1. - uNight));
+  dark = mix(dark, bright, .1 * (1. - n.y));
+  // Light seeps through the thin edge of a crest when the sun stands behind it.
+  dark += uSun * .1 * smoothstep(-.22, 0., facing) * here.y * (1. - uNight);
   vec3 c = mix(dark, bright, lit);
 
   // Darker patches on the plain, and grains that glint as the eye moves.
@@ -373,49 +378,6 @@ void main() {
 }
 `
 
-// A request on the track, and the flash of the gate that takes it in or throws it back: a disc
-// of light that always faces the eye, as readable at noon as at night.
-export const ORB_VERTEX = /* glsl */ `#version 300 es
-precision highp float;
-in vec3 position;
-in vec2 corner;
-in vec4 look;
-in float fade, kind;
-uniform mat4 viewMatrix, projectionMatrix;
-out vec2 vCorner;
-out vec3 vColour;
-out float vFade, vKind;
-void main() {
-  // A ring lies on the ground and spreads; a light or a spark faces the eye.
-  bool ring = kind > .5;
-  vec4 eye = viewMatrix * vec4(position + (ring ? vec3(corner.x, 0., corner.y) * look.a : vec3(0.)), 1.);
-  if (!ring) eye.xy += corner * look.a;
-  vCorner = corner;
-  vColour = look.rgb;
-  vFade = fade;
-  vKind = kind;
-  gl_Position = projectionMatrix * eye;
-}
-`
-
-export const ORB_FRAGMENT = /* glsl */ `#version 300 es
-precision highp float;
-in vec2 vCorner;
-in vec3 vColour;
-in float vFade, vKind;
-out vec4 colour;
-void main() {
-  float r = length(vCorner);
-  if (vKind > .5) {
-    colour = vec4(vColour, smoothstep(.1, 0., abs(r - .86)) * vFade);
-    return;
-  }
-  float core = smoothstep(.46, .38, r);
-  float halo = .55 * pow(max(0., 1. - r), 2.);
-  colour = vec4(mix(vColour, vec3(1.), .55 * smoothstep(.3, .0, r)), max(core, halo) * vFade);
-}
-`
-
 // Sand blown off the crests of the dunes: each grain leaves a crest, rides the wind and falls.
 export const DRIFT_VERTEX = /* glsl */ `#version 300 es
 precision highp float;
@@ -463,7 +425,7 @@ in vec2 vUv;
 out vec4 colour;
 uniform sampler2D tScene;
 uniform vec2 uSunAt, uTexel;
-uniform float uRays;
+uniform float uRays, uBloom;
 void main() {
   vec2 stride = (uSunAt - vUv) / 28. * .92;
   vec2 uv = vUv;
@@ -481,7 +443,7 @@ void main() {
     vec4 there = texture(tScene, vUv + vec2(cos(turn), sin(turn)) * uTexel * (3. + 2.2 * float(i)));
     glow += there.rgb * there.a;
   }
-  colour = vec4(rays / 28. * 1.7 * uRays + glow / 12. * .7, 1.);
+  colour = vec4((rays / 28. * 1.7 * uRays + glow / 12. * .7) * uBloom, 1.);
 }
 `
 
@@ -494,7 +456,7 @@ in vec2 vUv;
 out vec4 colour;
 uniform sampler2D tScene, tGlow;
 uniform vec2 uTexel;
-uniform float uFocus, uBlur, uTime, uHeat, uHorizon;
+uniform float uFocus, uBlur, uTime, uHeat, uHorizon, uAlert;
 void main() {
   vec2 uv = vUv;
   uv.x += uHeat * .0016 * sin(uv.y * 380. + uTime * 5.) * smoothstep(.07, 0., abs(uv.y - uHorizon));
@@ -508,10 +470,17 @@ void main() {
   // The glow is laid over like light on a screen: it brightens without ever burning the colours.
   vec3 light = min(texture(tGlow, uv).rgb, 1.);
   c = clamp(c + light * (1. - c), 0., 1.);
-  vec3 graded = mix(c, c * c * (3. - 2. * c), .32);
+  vec3 graded = mix(c, c * c * (3. - 2. * c), .4);
   float grey = dot(graded, vec3(.299, .587, .114));
-  graded = mix(vec3(grey), graded, 1.14);
-  graded *= mix(.7, 1., smoothstep(1.2, .45, length((vUv - vec2(.5, .6)) * vec2(1.05, 1.5))));
+  graded = mix(vec3(grey), graded, 1.02);
+  // As on film: the shadows lean toward teal, the highlights toward amber.
+  graded *= mix(vec3(.95, 1., 1.05), vec3(1.04, 1., .95), smoothstep(.15, .75, grey));
+  float corner = smoothstep(1.2, .45, length((vUv - vec2(.5, .6)) * vec2(1.05, 1.5)));
+  graded *= mix(.7, 1., corner);
+  // The link is cut: the picture turns to red alert, and the red breathes at its edges.
+  float alarm = uAlert * (.75 + .25 * sin(uTime * 3.2));
+  graded = mix(graded, vec3(dot(graded, vec3(.4, .4, .2))) * vec3(1.25, .62, .55), .5 * uAlert);
+  graded += vec3(.38, .03, .02) * alarm * (1. - corner);
   colour = vec4(mix(c, graded, smoothstep(.02, .16, vUv.y)), 1.);
 }
 `

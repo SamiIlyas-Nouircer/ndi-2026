@@ -1,19 +1,20 @@
+import type { Audit } from './gates'
 import { useState } from 'react'
 import { api, type JuryKey, type SelfTest } from '../../api'
 import { getPin, setPin as rememberPin } from '../../pin'
 import { Icon } from './icons'
 import { usePoll } from '../../usePoll'
 
-function explain(error: unknown, conflict = 'Déjà 10 clés jury actives : révoquez-les d’abord.'): string {
+function explain(error: unknown, conflict = 'Already 10 active jury keys: revoke them first.'): string {
   const msg = (error as Error).message
-  if (msg.startsWith('HTTP 403')) return 'Refusé : code PIN du cockpit incorrect.'
+  if (msg.startsWith('HTTP 403')) return 'Refused: wrong cockpit PIN.'
   if (msg.startsWith('HTTP 409')) return conflict
-  if (msg.startsWith('HTTP 429')) return 'Trop de codes faux : contrôles bloqués 5 minutes.'
-  if (msg.startsWith('HTTP 503')) return 'Indisponible : configurez un code PIN distinct sur le serveur.'
-  return `Échec : ${msg}`
+  if (msg.startsWith('HTTP 429')) return 'Too many wrong codes: controls locked for 5 minutes.'
+  if (msg.startsWith('HTTP 503')) return 'Unavailable: set a separate PIN on the server.'
+  return `Failed: ${msg}`
 }
 
-const hour = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+const hour = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 // What only a person can do: cut every assistant off, hand a temporary key to a jury member,
 // and check that nobody rewrote the log.
@@ -22,11 +23,15 @@ export function HumanControls({
   juryKeys,
   endpoint,
   onChange,
+  onAudit,
+  onWatch,
 }: {
   linkActive: boolean
   juryKeys: number
   endpoint: string
   onChange: () => void
+  onAudit?: (audit: Audit | null) => void // told when the audit starts, ends or fails
+  onWatch?: () => void // told when something worth watching on the model begins (audit, replay)
 }) {
   const { data: seal } = usePoll(api.mcpSeal, 5000)
   const [pin, setPin] = useState(getPin)
@@ -48,7 +53,7 @@ export function HumanControls({
   const toggleLink = () =>
     run(async () => {
       await api.setMcpLink(!linkActive, pin)
-      return linkActive ? 'Liaison coupée : plus aucune IA ne peut joindre le site.' : 'Liaison rétablie.'
+      return linkActive ? 'Link cut: no AI can reach the site any more.' : 'Link restored.'
     })
 
   const createKey = () =>
@@ -56,31 +61,38 @@ export function HumanControls({
       const created = await api.createJuryKey(pin)
       setJury(created)
       setCopied(false)
-      return `Clé jury créée, valable jusqu’à ${hour(created.expires_at)}. Elle ne sera plus affichée ensuite.`
+      return `Jury key created, valid until ${hour(created.expires_at)}. It will not be shown again.`
     })
 
   const revoke = () =>
     run(async () => {
       const { revoked } = await api.revokeJuryKeys(pin)
       setJury(null)
-      return revoked === 1 ? '1 clé jury révoquée.' : `${revoked} clés jury révoquées.`
+      return revoked === 1 ? '1 jury key revoked.' : `${revoked} jury keys revoked.`
     })
 
   const selfTest = () =>
     run(async () => {
       setAudit(null)
-      const result = await api.selfTest(pin)
+      onAudit?.({ running: true })
+      onWatch?.()
+      const result = await api.selfTest(pin).catch((failed: unknown) => {
+        onAudit?.(null)
+        throw failed
+      })
       setAudit(result)
+      onAudit?.({ running: false, held: result.held, total: result.total })
       return result.held === result.total
-        ? `${result.held} attaques lancées, ${result.held} repoussées.`
-        : `Attention : ${result.total - result.held} défense(s) n’ont pas tenu.`
+        ? `${result.held} attacks launched, ${result.held} repelled.`
+        : `Warning: ${result.total - result.held} defence(s) did not hold.`
     })
 
   const replay = () =>
     run(async () => {
+      onWatch?.()
       await api.replayDemo(pin)
-      return 'Rediffusion lancée : suivez la piste. À la fin, validez la proposition de l’IA.'
-    }, 'Une rediffusion est déjà en cours.')
+      return 'Replay started: watch the line of checks. At the end, approve the AI’s proposal.'
+    }, 'A replay is already running.')
 
   const config = jury
     ? JSON.stringify({ mcpServers: { namib: { url: endpoint, headers: { Authorization: `Bearer ${jury.key}` } } } }, null, 2)
@@ -90,11 +102,11 @@ export function HumanControls({
     <section className={`deck${linkActive ? '' : ' is-cut'}`} aria-labelledby="ia-controle">
       <header className="deck-head">
         <div>
-          <h2 id="ia-controle">Contrôle humain</h2>
-          <p className="muted">Ce que seule une personne peut faire, avec le code du cockpit.</p>
+          <h2 id="ia-controle">Human control</h2>
+          <p className="muted">What only a person can do, with the cockpit’s PIN.</p>
         </div>
         <label className="deck-pin">
-          Code PIN du cockpit
+          Cockpit PIN
           <input
             type="password"
             autoComplete="off"
@@ -112,14 +124,14 @@ export function HumanControls({
           <span className={`lever${linkActive ? '' : ' is-off'}`} aria-hidden="true">
             <span className="lever-knob" />
           </span>
-          <h3>{linkActive ? 'Liaison IA ouverte' : 'Liaison IA coupée'}</h3>
+          <h3>{linkActive ? 'AI link open' : 'AI link cut'}</h3>
           <p>
             {linkActive
-              ? 'En cas de doute, coupez : toute demande d’IA sera refusée.'
-              : 'Aucune IA ne peut joindre le site tant que vous ne rétablissez pas la liaison.'}
+              ? 'When in doubt, cut it: every AI request will be refused.'
+              : 'No AI can reach the site until you restore the link.'}
           </p>
           <button type="button" className={linkActive ? 'danger-button' : ''} onClick={toggleLink}>
-            {linkActive ? 'Couper la liaison IA' : 'Rétablir la liaison'}
+            {linkActive ? 'Cut the AI link' : 'Restore the link'}
           </button>
         </article>
 
@@ -127,15 +139,15 @@ export function HumanControls({
           <span className="tile-icon">
             <Icon name="cle" size={26} />
           </span>
-          <h3>Clés jury</h3>
-          <p>Lecture seule, valables 30 minutes. {juryKeys === 1 ? '1 clé active.' : `${juryKeys} clés actives.`}</p>
+          <h3>Jury keys</h3>
+          <p>Read-only, valid for 30 minutes. {juryKeys === 1 ? '1 active key.' : `${juryKeys} active keys.`}</p>
           <div className="tile-actions">
             <button type="button" onClick={createKey}>
-              Créer une clé jury
+              Create a jury key
             </button>
             {juryKeys > 0 && (
               <button type="button" className="ghost" onClick={revoke}>
-                Tout révoquer
+                Revoke all
               </button>
             )}
           </div>
@@ -145,10 +157,10 @@ export function HumanControls({
           <span className="tile-icon">
             <Icon name="cible" size={26} />
           </span>
-          <h3>Audit des défenses</h3>
-          <p>Le serveur lance 13 attaques réelles contre lui-même et montre ce qui tient.</p>
+          <h3>Defence audit</h3>
+          <p>The server launches 13 real attacks against itself and shows what holds.</p>
           <button type="button" onClick={selfTest}>
-            Tester les défenses
+            Test the defences
           </button>
         </article>
 
@@ -156,10 +168,10 @@ export function HumanControls({
           <span className="tile-icon">
             <Icon name="rediffusion" size={26} />
           </span>
-          <h3>Rediffusion de la démo</h3>
-          <p>Le serveur rejoue le scénario du jury en 20 secondes, par le vrai code, marqué « rediffusion ».</p>
+          <h3>Demo replay</h3>
+          <p>The server replays the jury scenario in 20 seconds, through the real code, marked “replay”.</p>
           <button type="button" onClick={replay}>
-            Rejouer la démo
+            Replay the demo
           </button>
         </article>
       </div>
@@ -186,7 +198,7 @@ export function HumanControls({
               )
             }
           >
-            {copied ? 'Configuration copiée' : 'Copier la configuration avec cette clé'}
+            {copied ? 'Configuration copied' : 'Copy the configuration with this key'}
           </button>
         </div>
       )}
@@ -197,7 +209,7 @@ export function HumanControls({
             {audit.held}
             <span>/{audit.total}</span>
           </p>
-          <ol className="audit" aria-label="Résultat de l'audit des défenses">
+          <ol className="audit" aria-label="Result of the defence audit">
             {audit.checks.map((c, i) => (
               <li key={c.attack} className={c.held ? 'held' : 'failed'} style={{ animationDelay: `${i * 90}ms` }}>
                 <span className="audit-mark" aria-hidden="true">
@@ -206,7 +218,7 @@ export function HumanControls({
                 <span>
                   <strong>{c.attack}</strong>
                   <br />
-                  <small>{c.held ? c.defence : 'défense en échec'}</small>
+                  <small>{c.held ? c.defence : 'defence failed'}</small>
                 </span>
               </li>
             ))}
@@ -219,10 +231,10 @@ export function HumanControls({
           <WaxSeal intact={seal.intact} />
           <p>
             {seal.intact
-              ? `Journal scellé : ${seal.checked} événements vérifiés, aucun n’a été modifié (sceau ${seal.head}).`
-              : `Journal altéré : la chaîne est rompue${seal.broken_at && seal.broken_at > 0 ? ` à l’événement ${seal.broken_at}` : ''}.`}{' '}
+              ? `Sealed log: ${seal.checked} events checked, none was altered (seal ${seal.head}).`
+              : `Log altered: the chain is broken${seal.broken_at && seal.broken_at > 0 ? ` at event ${seal.broken_at}` : ''}.`}{' '}
             <a href="/api/mcp/activity/export" download>
-              Télécharger le journal scellé
+              Download the sealed log
             </a>
           </p>
         </div>

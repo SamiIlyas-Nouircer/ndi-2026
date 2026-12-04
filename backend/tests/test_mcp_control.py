@@ -70,7 +70,7 @@ def test_jury_keys_can_be_revoked(secured, client):
         "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"}, headers={"Authorization": f"Bearer {key}"}
     )
     assert res.status_code == 401
-    assert feed(client)["events"][1]["detail"] == "1 clé(s) jury révoquée(s)"
+    assert feed(client)["events"][1]["detail"] == "1 jury key(s) revoked"
 
 
 def test_jury_keys_are_limited(secured, client):
@@ -123,10 +123,10 @@ def test_cutting_the_link_refuses_every_assistant(secured, client):
     assert client.get("/api/mcp/info").json()["link_active"] is False
     events = feed(client)["events"]
     assert (events[0]["outcome"], events[0]["caller"]) == ("liaison_coupee", "operateur")
-    assert events[1]["detail"] == "liaison IA coupée par l'humain"
+    assert events[1]["detail"] == "AI link cut by the human"
     client.post("/api/mcp/control/link", json={"active": True}, headers=HUMAN)
     assert rpc(client, "ping", key=OPERATOR_KEY)["result"] == {}
-    assert feed(client)["events"][0]["detail"] == "liaison IA rétablie par l'humain"
+    assert feed(client)["events"][0]["detail"] == "AI link restored by the human"
 
 
 def test_cut_link_needs_the_pin(secured, client):
@@ -203,7 +203,7 @@ def test_replay_runs_the_whole_story_through_the_real_code(app, client):
     assert ("list_alerts", "injection_neutralisee", "rediffusion") in outcomes
     assert outcomes[-1] == ("raise_alert", "confirmation_requise", "rediffusion")
     [waiting] = [a for a in client.get("/api/mcp/actions").json()["actions"] if a["status"] == "en_attente"]
-    assert waiting["summary"].startswith("Lever une alerte attention")
+    assert waiting["summary"].startswith("Raise an alert (warning,")
     assert [a.source for a in app.state.alerts.list()] == ["CH2019 (rediffusion)"]
 
 
@@ -288,7 +288,7 @@ def test_wrong_keys_lock_the_address_out(secured, client):
     locked = client.post("/mcp", json=ping, headers={"Authorization": f"Bearer {OPERATOR_KEY}"})
     assert locked.status_code == 429
     assert locked.headers["retry-after"] == "300"
-    assert "clés fausses" in feed(client)["events"][0]["detail"]
+    assert "wrong keys" in feed(client)["events"][0]["detail"]
 
 
 def test_a_missing_key_is_not_counted_as_an_attack(secured, client):
@@ -302,7 +302,7 @@ def test_wrong_pins_lock_the_cockpit_controls(secured, client):
     for _ in range(5):
         assert client.post("/api/mcp/control/jury-keys", headers={"X-Cockpit-Pin": "0000"}).status_code == 403
     assert client.post("/api/mcp/control/jury-keys", headers=HUMAN).status_code == 429
-    assert feed(client)["events"][0]["detail"] == "5 codes PIN faux : blocage 5 min"
+    assert feed(client)["events"][0]["detail"] == "5 wrong PINs: locked for 5 min"
 
 
 # ---------- self-test of the defences ----------
@@ -315,7 +315,7 @@ def test_selftest_runs_real_attacks_and_everything_holds(secured, client, app):
     assert result["held"] == 13, [c for c in result["checks"] if not c["held"]]
     assert app.state.alerts.list() == []
     events = feed(client)["events"]
-    assert events[0]["detail"] == "13/13 attaques repoussées"
+    assert events[0]["detail"] == "13/13 attacks repelled"
     assert (events[1]["name"], events[1]["outcome"], events[1]["caller"]) == ("raise_alert", "refuse", "autotest")
     assert client.get("/api/mcp/activity/seal").json()["intact"] is True
 
@@ -325,7 +325,7 @@ def test_selftest_reports_a_real_weakness(secured, client, app):
     app.state.mcp_activity._events[0].detail = "réécrit"
     result = client.post("/api/mcp/control/selftest", headers=HUMAN).json()
     failed = [c["attack"] for c in result["checks"] if not c["held"]]
-    assert failed == ["Modifier le vrai journal"]
+    assert failed == ["Tamper with the real log"]
     assert feed(client)["events"][0]["outcome"] == "erreur"
 
 

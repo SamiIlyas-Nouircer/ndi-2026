@@ -10,7 +10,7 @@ describe('palette of the day', () => {
     expect(noon.vars['--sky-top']).toBe('#4a9ade')
     const midnight = palette(0)
     expect([midnight.sky, midnight.ground, midnight.night]).toEqual(['sombre', 'sombre', 1])
-    expect(midnight.vars['--trail-ink']).toBe('#f4eadb')
+    expect(midnight.vars['--trail-ink']).toBe('#faf8f1')
   })
 
   it('blends between two painted moments', () => {
@@ -45,7 +45,7 @@ describe('palette of the day', () => {
   it('gives the title enough contrast on the sky at every hour', () => {
     for (const h of hours) {
       const p = palette(h)
-      const ink = luminance(p.sky === 'clair' ? '#2b1a10' : '#fbf1e2')
+      const ink = luminance(p.sky === 'clair' ? '#183329' : '#faf8f1')
       const sky = luminance(p.vars['--sky-top'])
       const contrast = (Math.max(sky, ink) + 0.05) / (Math.min(sky, ink) + 0.05)
       expect(contrast, `hour ${h}`).toBeGreaterThanOrEqual(3)
