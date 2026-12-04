@@ -110,6 +110,18 @@ describe('<App />', () => {
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
   })
 
+  it('opens the Pingu game full-screen from the nav', async () => {
+    location.hash = '#/'
+    render(<App />)
+    expect(screen.getByRole('link', { name: 'Pingu' }).getAttribute('href')).toBe('#/game')
+    await act(async () => {
+      location.hash = '#/game'
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Le pingouin prend la page !' })).toBeTruthy()
+    expect(document.querySelector('.topbar')).toBeNull()
+  })
+
   it('falls back to the cockpit for unknown routes and follows hash changes', async () => {
     location.hash = '#/nope'
     render(<App />)
