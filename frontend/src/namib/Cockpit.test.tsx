@@ -342,3 +342,27 @@ it('moves the explorer directly to the replay position when reduced motion is en
   const expected = actorPositions('access-road', timing.tick * 3, false).explorer
   expect(actors[0].getLatLng().equals(latLng(expected))).toBe(true)
 })
+
+it('keeps the explorer position when changing destination during a paused walk', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }))
+  const views = vi.spyOn(LeafletMap.prototype, 'setView')
+  render(<Cockpit />)
+  const map = views.mock.contexts[0] as LeafletMap
+  const markers: Marker[] = []
+  map.eachLayer((layer) => {
+    if (layer instanceof Marker && layer.options.title === 'Explorer') markers.push(layer)
+  })
+  const [explorer] = markers
+  prepare()
+  click('Start mission')
+  act(() => { vi.advanceTimersByTime(timing.tick * 10) })
+  click('Pause mission')
+  const position = explorer.getLatLng()
+  click('Changer de destination')
+  act(() => { map.fire('click', { latlng: latLng(canyon) }) })
+  expect(explorer.getLatLng().equals(position)).toBe(true)
+  expect(screen.getByText('Nouvel itinéraire depuis votre position.')).toBeTruthy()
+  click('Resume mission')
+  act(() => { vi.advanceTimersByTime(timing.tick * 2) })
+  expect(explorer.getLatLng().equals(position)).toBe(false)
+})

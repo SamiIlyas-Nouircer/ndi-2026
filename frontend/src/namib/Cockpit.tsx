@@ -62,6 +62,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const [sheetOpen, setSheetOpen] = useState(false)
   const [view, setView] = useState<'field' | 'base'>('field')
   const [replay, setReplay] = useState(initialReplay)
+  const [rerouted, setRerouted] = useState(false)
   const [incidentView, setIncidentView] = useState<IncidentView | null>(null)
   const [incidentLoadError, setIncidentLoadError] = useState(false)
   const [sharedEnabled, setSharedEnabled] = useState(false)
@@ -80,7 +81,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const warning = hydrationEvent?.kind === 'hydration' && !hydrationEvent.acknowledged_at ? hydrationEvent : null
   const completed = checked.filter(Boolean).length
   const arrived = elapsed === timing.arrival
-  const started = elapsed > 0 || playing
+  const started = elapsed > 0 || playing || rerouted
   const progress = Math.round(elapsed / timing.arrival * 100)
   const selectedPlan = planned?.options[option]
   const comparisonTrack = started ? undefined : planned?.options[1 - option]?.track
@@ -106,7 +107,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const radius = roverDraft?.kind === 'patrol' ? patrolRadius : activeOrder?.kind === 'patrol' ? activeOrder.radius : undefined
   const picker = demo || view !== 'field' ? null
     : selectedRobot && roverDraft?.kind === 'waypoint' && !roverDraft.target ? 'rover'
-    : picking && panel === 'mission' && !started ? (freeExploration ? 'free' : 'track') : null
+    : picking && panel === 'mission' ? (freeExploration ? 'free' : 'track') : null
 
   useEffect(() => {
     explorerPosition.current = [explorerLat, explorerLng]
@@ -221,6 +222,9 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
 
   function resetMission() {
     setReplay(initialReplay)
+    setRerouted(false)
+    setPlanned(null)
+    setPicking(false)
     setChecked([false, false, false])
     setOrders({})
     setDiscovered([])
@@ -238,14 +242,19 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
       showOnPhone('namib-controls')
       return
     }
-    const result = planDestination(point, freeExploration)
+    const result = planDestination(point, freeExploration, started ? positions.explorer : undefined)
     setPickError(!result)
     if (!result) return
     setPlanned(result)
     setSheetOpen(true)
     setOption(0)
     setPicking(false)
-    setChecked((current) => [current[0], current[1], false])
+    if (started) {
+      setRerouted(true)
+      setReplay((state) => ({ ...state, elapsed: 0 }))
+    } else {
+      setChecked((current) => [current[0], current[1], false])
+    }
     showOnPhone('namib-controls')
   }
 
@@ -296,7 +305,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
           comparisonTrack={comparisonTrack}
           destinationPin={planned?.position} picker={picker} roverTarget={roverTarget} patrolRadius={radius}
           discovered={discovered} onHazards={() => openFieldDetails('hazards')}
-          onPickDestination={!demo && panel === 'mission' && view === 'field' && !started ? toggleDestinationPicker : undefined}
+          onPickDestination={!demo && panel === 'mission' && view === 'field' ? toggleDestinationPicker : undefined}
           onDestination={selectMapPoint} destinationError={pickError}
           onActor={openFieldDetails} onObservation={() => openFieldDetails('incident')} onGuide={() => setGuide('index')} />
 
@@ -457,11 +466,26 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                   </fieldset>
                 </>
               ) : (
-                <div className="namib-progress">
-                  <div><strong>{routeName}</strong><span>{progress}%</span></div>
-                  <progress aria-label="Mission progress" value={progress} max={100} />
-                  <p>{arrived ? 'The explorer has reached the destination.' : 'Following the simulated expedition route.'}</p>
-                </div>
+                <>
+                  <div className="namib-progress">
+                    <div><strong>{routeName}</strong><span>{progress}%</span></div>
+                    <progress aria-label="Mission progress" value={progress} max={100} />
+                    <p>{arrived ? 'The explorer has reached the destination.' : 'Following the simulated expedition route.'}</p>
+                  </div>
+                  <label className="namib-free-choice" lang="fr">
+                    <input type="checkbox" checked={freeExploration} onChange={(event) => setFreeExploration(event.currentTarget.checked)} />
+                    Exploration libre hors piste
+                  </label>
+                  <button type="button" className="namib-secondary namib-pick-button" lang="fr"
+                    aria-pressed={picking} onClick={toggleDestinationPicker}>
+                    <Icon name="pin" size={18} />{picking ? 'Annuler la sélection' : 'Changer de destination'}
+                  </button>
+                  {rerouted && <p className="namib-location" lang="fr">
+                    {selectedPlan?.profile === 'off-track'
+                      ? 'Trajet direct simulé. Terrain et dangers non évalués.'
+                      : 'Nouvel itinéraire depuis votre position.'}
+                  </p>}
+                </>
               )}
 
               {reported && (
