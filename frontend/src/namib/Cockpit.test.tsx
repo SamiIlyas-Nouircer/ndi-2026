@@ -308,18 +308,18 @@ it('lets a phone user choose an off-track point and send a rover to the same des
   expect(screen.getByText('En route')).toBeTruthy()
 })
 
-it('reports a scout discovery once and opens the simulated observation details', () => {
+it.each([scoutHazards[0], scoutHazards[4]])('reports $id once and opens the simulated observation details', (hazard) => {
   const setView = vi.spyOn(LeafletMap.prototype, 'setView')
   render(<Cockpit />)
   const map = setView.mock.contexts[0] as LeafletMap
   click('CH2019, Camera scout, 74 percent battery')
   click('Explorer un point')
-  act(() => { map.fire('click', { latlng: latLng(scoutHazards[0].position) }) })
+  act(() => { map.fire('click', { latlng: latLng(hazard.position) }) })
   click('Confirmer l’envoi')
   act(() => { vi.advanceTimersByTime(20_000) })
-  click('1 signalement')
+  fireEvent.click(screen.getByRole('button', { name: /signalement/ }))
   expect(screen.getByRole('heading', { name: 'Signalements du robot' })).toBeTruthy()
-  expect(screen.getByText(scoutHazards[0].detail)).toBeTruthy()
+  expect(screen.getAllByText(hazard.detail)).toHaveLength(1)
 })
 
 it('moves the explorer directly to the replay position when reduced motion is enabled', () => {
