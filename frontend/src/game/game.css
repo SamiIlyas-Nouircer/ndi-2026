@@ -1,0 +1,10 @@
+/* The pingu-takes-the-page demo page styles, scoped to the #/game route. */
+.game-page{color-scheme:light;min-height:100vh;color:#17324d;background:#edf6fb;font-family:Georgia,serif;font-size:16px;line-height:normal}
+.game-page header{min-height:240px;padding:58px 8%;color:white;background:linear-gradient(135deg,#1d6fa5,#66b8cc)}
+.game-page header p{max-width:680px;font-size:1.15rem}.game-page nav{display:flex;gap:24px;padding:14px 8%;background:#fff;border-bottom:1px solid #cadce7}.game-page nav a{color:#125f96;font-weight:700}
+.game-page main{width:min(980px,calc(100% - 40px));margin:40px auto}.game-page section,.game-page article,.game-page aside,.game-page div.panel{margin:0 0 72px;padding:30px;background:white;border:1px solid #d7e3ec;border-radius:12px}
+.game-page h1,.game-page h2,.game-page h3{font-family:system-ui,sans-serif}.game-page h1{margin:0 0 12px;font-size:clamp(42px,7vw,74px)}.game-page p{line-height:1.65}.game-page ul{display:grid;gap:12px;padding:18px 18px 18px 42px;background:#f6d49b}.game-page li{padding:16px;background:#fff7e4}
+.game-page button{padding:12px 20px;border:0;border-radius:6px;color:white;background:#d95d39;font:700 1rem system-ui,sans-serif}.game-page form{display:grid;gap:12px;max-width:520px;padding:20px;background:#dceef4}.game-page label{font-weight:700}.game-page input{width:100%;padding:12px;border:1px solid #829aaa;border-radius:4px}
+.game-page .challenge-image{display:block;width:min(320px,100%);height:180px;margin:24px 0;object-fit:cover;background:linear-gradient(135deg,#efb44c,#e56b38);border-radius:10px}.game-page .tag{display:inline-block;margin:4px;padding:5px 9px;background:#fbe5a4;border-radius:20px}.game-page footer{min-height:300px;padding:80px 8%;color:white;background:#244a43}
+/* Fixed elements are ignored by the DOM scanner, so this never becomes a platform. Above .pingu-root (2147483000). */
+.game-back{position:fixed;left:12px;bottom:12px;z-index:2147483001;padding:8px 14px;border-radius:999px;color:#fff;background:#17324d;font:700 14px system-ui,sans-serif;text-decoration:none}
