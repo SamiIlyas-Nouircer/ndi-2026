@@ -1,14 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { Map as LeafletMap, Marker, latLng } from 'leaflet'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { IncidentView } from '../api'
+import type { IncidentView, MissionView } from '../api'
 import { mockFetch } from '../test/fetch'
-import { hydrationWarning } from '../test/fixtures'
+import { bodyHealth, hydrationWarning } from '../test/fixtures'
 import { Cockpit } from './Cockpit'
 import { FieldGuide } from './FieldGuide'
 import { MissionCriticalAlert } from './MissionCriticalAlert'
-import { actorPositions, canyon, timing } from './mission'
+import { actorPositions, canyon, routes, timing } from './mission'
 import { scoutHazards } from './scoutHazards'
+
+vi.mock('../bodyhealth/Anatomy3D', () => ({ Anatomy3D: () => <div>Vue anatomique</div> }))
 
 vi.hoisted(() => {
   // Leaflet checks for SVG support when its module loads. jsdom implements the
@@ -92,6 +94,51 @@ it('requires confirmation for a simulated SOS and keeps the alert available afte
   expect(screen.getByRole('status').textContent).toMatch(/enregistré par Star Command/)
   click('Acquitter et revenir à la carte')
   expect(acknowledge).toHaveBeenCalledOnce()
+})
+
+it('joins a shared run, reads stale rover telemetry and acknowledges the wearable episode', async () => {
+  vi.useRealTimers()
+  const run: MissionView = {
+    run_id: 'sesriem-run', mode: 'simulation', scenario: 'standard', status: 'running',
+    elapsed_seconds: 20, duration_seconds: 34, track: routes['access-road'].points,
+    devices: { QrX16: {
+      reading: { position: canyon, observed_at: hydrationWarning.observed_at, reading: { battery_pct: 82, signal_dbm: -68, water_l: 4 } },
+      received_at: hydrationWarning.received_at, age_seconds: 5, stale: true,
+    } },
+    events: [hydrationWarning], health: bodyHealth,
+  }
+  let active: MissionView | null = null
+  mockFetch((url, request) => {
+    if (url.startsWith('/api/mission/start')) active = run
+    if (url.endsWith('/ack') && active) {
+      active = { ...active, events: [{ ...hydrationWarning, acknowledged_at: hydrationWarning.received_at }] }
+    }
+    if (url.includes('/api/mission/pause') && active) {
+      active = { ...active, status: url.endsWith('true') ? 'paused' : 'running' }
+    }
+    if (request?.method === 'DELETE') active = null
+    return { body: active }
+  })
+  try {
+    render(<Cockpit />)
+    click('Démarrer la démo partagée')
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^QrX16, Support rover, 82 percent battery/ }))
+    expect(screen.getByText(/Dernière télémétrie il y a 5 s · Liaison perdue/)).toBeTruthy()
+    expect(screen.getByText('4 L')).toBeTruthy()
+    click('Voir Santé')
+    expect(screen.getByText('Vue anatomique')).toBeTruthy()
+    click('Acquitter')
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    click('Back to mission')
+    click('Mettre en pause')
+    fireEvent.click(await screen.findByRole('button', { name: 'Reprendre' }))
+    expect(await screen.findByRole('button', { name: 'Mettre en pause' })).toBeTruthy()
+    click('Terminer la démo')
+    expect(await screen.findByRole('button', { name: 'Démarrer la démo partagée' })).toBeTruthy()
+  } finally {
+    sessionStorage.removeItem('namib-mission-run')
+  }
 })
 
 const sharedIncident: IncidentView = {
