@@ -250,13 +250,14 @@ def _safe_window(request: Request, args: dict) -> Any:
 
 # ---------- operator tools (write = propose; a person decides on the cockpit) ----------
 
-SEVERITY_FR = {"info": "info", "warning": "attention", "critical": "critique"}
-KIND_FR = {
-    "heat_stroke": "coup de chaleur",
-    "dehydration": "déshydratation",
-    "sandstorm": "tempête de sable",
-    "snake": "serpent",
-    "manual": "manuelle",
+# How the IA page names an alert when it shows the proposal to a person.
+SEVERITY = {"info": "info", "warning": "warning", "critical": "critical"}
+KIND = {
+    "heat_stroke": "heat stroke",
+    "dehydration": "dehydration",
+    "sandstorm": "sandstorm",
+    "snake": "snake",
+    "manual": "manual",
 }
 
 
@@ -267,18 +268,18 @@ def _raise_alert(request: Request, args: dict) -> ToolResult:
     def run() -> alerts.Alert:
         return alerts.record(state.alerts, data, state.clock(), state.log)
 
-    label = f"alerte {SEVERITY_FR[data.severity]} « {KIND_FR[data.kind]} »"
-    summary = f"Lever une {label}, visible par l'explorateur et le QG : « {data.message} »"
+    label = f"alert ({SEVERITY[data.severity]}, {KIND[data.kind]})"
+    summary = f"Raise an {label}, visible to the explorer and the HQ: “{data.message}”"
     action = get_desk(request).propose("raise_alert", summary, run, state.clock())
     proposal = {
         **action.public(),
         "next_step": (
             "Nothing is raised yet. Tell the human that the proposal is waiting for them on the cockpit "
-            "(banner « L'IA propose », buttons Valider / Refuser). You cannot validate it yourself: "
+            "(banner “The AI proposes”, buttons Approve / Decline). You cannot approve it yourself: "
             "follow it with action_status, or withdraw it with cancel_action."
         ),
     }
-    return ToolResult(proposal, "confirmation_requise", f"{action.id} : {label} proposée")
+    return ToolResult(proposal, "confirmation_requise", f"{action.id}: {label} proposed")
 
 
 def _action_status(request: Request, args: dict) -> Any:
@@ -287,7 +288,7 @@ def _action_status(request: Request, args: dict) -> Any:
 
 def _cancel(request: Request, args: dict) -> ToolResult:
     action = get_desk(request).withdraw(args["action_id"], request.app.state.clock())
-    return ToolResult(action.public(), "annule", f"{action.id} retirée par l'assistant")
+    return ToolResult(action.public(), "annule", f"{action.id} withdrawn by the assistant")
 
 
 def _search_logs(request: Request, args: dict) -> Any:
@@ -414,10 +415,10 @@ TOOLS = [
     Tool(
         "raise_alert",
         "PROPOSE an alert for the explorer and the HQ (operator key). Nothing is raised yet: a person must "
-        "click « Valider » on the cockpit. Returns the proposal id to follow with action_status.",
+        "click “Approve” on the cockpit. Returns the proposal id to follow with action_status.",
         obj(
             {
-                "message": text("What is happening, in French, short", max_length=280),
+                "message": text("What is happening, in English, short", max_length=280),
                 "severity": text("Severity", enum=["info", "warning", "critical"]),
                 "kind": text("Category", enum=["heat_stroke", "dehydration", "sandstorm", "snake", "manual"]),
             },
@@ -535,7 +536,7 @@ def call_tool(request: Request, caller: Caller, params: dict[str, Any]) -> dict[
         hits = mcp_guard.scan(value)
         if hits:
             content.append(_text_block(mcp_guard.warning(hits)))
-            outcome, detail = "injection_neutralisee", f"{len(hits)} passage(s) suspect(s) signalé(s)"
+            outcome, detail = "injection_neutralisee", f"{len(hits)} suspicious passage(s) flagged"
     content.append(_text_block(json.dumps(value, ensure_ascii=False, indent=2)))
     get_activity(request).add(
         request.app.state.clock(),
@@ -558,7 +559,7 @@ def _initialize(request: Request, caller: Caller, params: dict[str, Any]) -> dic
     version = requested if requested in SUPPORTED_VERSIONS else PROTOCOL_VERSION
     info = params.get("clientInfo") if isinstance(params.get("clientInfo"), dict) else {}
     client = _CLIENT_NAME.sub("", str(info.get("name", "client inconnu")))[:40] or "client inconnu"
-    _record(request, "initialize", caller, "connexion", time.perf_counter(), f"{client} connecté")
+    _record(request, "initialize", caller, "connexion", time.perf_counter(), f"{client} connected")
     return {
         "protocolVersion": version,
         "capabilities": {
@@ -617,7 +618,7 @@ def _gate(request: Request) -> Caller | JSONResponse:
     client = request.client.host if request.client else "?"
     anonymous = Caller("inconnu")
     if security.bad_keys.blocked(client):
-        _record(request, "http", anonymous, "trop_de_requetes", begin, "trop de clés fausses : adresse bloquée 5 min")
+        _record(request, "http", anonymous, "trop_de_requetes", begin, "too many wrong keys: address blocked for 5 min")
         return _rpc_error(-32029, "too many wrong keys, locked out for 5 minutes", 429, headers={"Retry-After": "300"})
     caller = security.authenticate(request.headers.get("authorization"), request.app.state.clock())
     if caller is None and request.headers.get("authorization"):

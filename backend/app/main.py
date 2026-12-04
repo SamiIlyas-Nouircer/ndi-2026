@@ -25,9 +25,11 @@ from app import (
     incidents,
     mcp,
     middleware,
+    mission_telemetry,
     textmode,
     vigilance,
 )
+from app.bodyguard.api.routes import health as bodyguard_v1
 from app.deps import Clock
 from app.detective_journal import DecisionJournal
 from app.logs import Logger, LogStore
@@ -50,7 +52,9 @@ async def monitor_bodyhealth(app: FastAPI) -> None:
     state = app.state
     while True:
         await sleep(BODYHEALTH_POLL_SECONDS)
-        await to_thread.run_sync(bodyhealth.build, state, state.clock(), state.log)
+        at = state.clock()
+        await to_thread.run_sync(state.mission.advance, at)
+        await to_thread.run_sync(bodyhealth.build, state, at, state.log)
 
 
 @asynccontextmanager
@@ -76,19 +80,34 @@ def create_app(
     app.state.log = logger or Logger(LogStore())
     app.state.clock = clock
     app.state.sim = sim or Simulator()
+    app.state.mission = mission_telemetry.MissionStore()
     app.state.alerts = alerts.AlertStore()
     app.state.checklist = checklist.ChecklistStore()
     app.state.vigilance = vigilance.VigilanceStore()
     app.state.incidents = incidents.NamibStore()
-    app.state.wearable = bodyhealth.WearableStore()
     app.state.care = bodyhealth_care.CareStore()
+    app.state.wearable = bodyhealth.WearableStore(app.state.care)
     app.state.detective = DecisionJournal(detective_db)
     app.state.escape = escape.EscapeStore()
     app.state.started = time.monotonic()
 
     middleware.install(app)
     # One router per workstream. Keep the SPA catch-all route below last.
-    for module in (admin, cockpit, alerts, checklist, detective, vigilance, bodyhealth, escape, hq, incidents, mcp):
+    for module in (
+        admin,
+        cockpit,
+        alerts,
+        checklist,
+        detective,
+        vigilance,
+        bodyhealth,
+        bodyguard_v1,
+        escape,
+        hq,
+        incidents,
+        mcp,
+        mission_telemetry,
+    ):
         app.include_router(module.router)
 
     @app.get("/api/health", tags=["meta"])

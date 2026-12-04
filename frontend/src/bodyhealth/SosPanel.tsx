@@ -1,11 +1,23 @@
-import type { Sos } from '../api'
+import type { EmergencyEvent, Sos } from '../api'
 import { Icon } from './Icon'
-import { clock, coords } from './labels'
+import { SOS_STATUS_LABEL, clock, coords } from './labels'
 
-type Props = { log: Sos[]; busy: boolean; onSos: () => void; onAck: (id: string) => void }
+type Props = {
+  log: Sos[]
+  emergencyHistory?: EmergencyEvent[]
+  busy: boolean
+  onSos: () => void
+  onAck: (id: string) => void
+}
 
-// Simulated relay to the HQ « Star Command »: latest receipt, then the full log.
-export function SosPanel({ log, busy, onSos, onAck }: Props) {
+const STATUS_TONE: Record<Sos['status'], string> = {
+  transmis: 'risk-normal',
+  en_attente: 'risk-warning',
+  echec: 'risk-critical',
+}
+
+// Simulated relay to the HQ « Star Command »: latest receipt, SOS log, and persistent emergency timeline.
+export function SosPanel({ log, emergencyHistory = [], busy, onSos, onAck }: Props) {
   const latest = log[0]
   return (
     <div className="bh-stack">
@@ -20,7 +32,7 @@ export function SosPanel({ log, busy, onSos, onAck }: Props) {
         <div className="bh-receipt">
           <div className="bh-row">
             <span className="bh-mono bh-strong">{latest.id}</span>
-            <span className="bh-badge risk-normal">{latest.status.toUpperCase()}</span>
+            <span className={`bh-badge ${STATUS_TONE[latest.status]}`}>{SOS_STATUS_LABEL[latest.status]}</span>
           </div>
           <p className="bh-strong">{latest.incident_title ?? 'SOS manuel de l’explorateur'}</p>
           <p className="bh-small">
@@ -51,6 +63,25 @@ export function SosPanel({ log, busy, onSos, onAck }: Props) {
             </li>
           ))}
         </ul>
+      )}
+
+      {emergencyHistory.length > 0 && (
+        <div className="bh-stack-tight">
+          <p className="bh-small bh-strong">Historique conservé ({emergencyHistory.length})</p>
+          <ul className="bh-scroll-sm bh-stack-tight">
+            {emergencyHistory.slice(0, 10).map((e) => (
+              <li key={e.id} className="bh-log-item">
+                <span className="bh-log-text">
+                  <span>
+                    <span className="bh-mono">{clock(e.at)}</span> · <span className="bh-strong">{e.title}</span>
+                  </span>
+                  <span className="bh-small">{e.detail}</span>
+                </span>
+                <span className={`bh-badge risk-${e.severity}`}>{e.kind}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   )

@@ -101,3 +101,18 @@ it('keeps Leaflet usable while Google loads and returns to it when Google fails'
   expect(screen.getByRole('alert').textContent).toBe('Google satellite unavailable. Showing the local map.')
   expect(screen.getByRole('region', { name: 'Interactive expedition map' })).toBeTruthy()
 })
+
+it('explains the missing key and keeps the local map and Earth link available', async () => {
+  vi.stubEnv('VITE_GOOGLE_MAPS_API_KEY', '')
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    disconnect() {}
+  })
+  const { Cockpit } = await import('./Cockpit')
+  render(<Cockpit />)
+
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Relief 3D' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLOptionElement>('option', { name: 'Relief 3D · clé requise' }).disabled).toBe(true)
+  expect(screen.getByRole('link', { name: 'Google Earth' }).getAttribute('href')).toMatch(/^https:\/\/earth\.google\.com\//)
+  expect(screen.getByRole('region', { name: 'Interactive expedition map' })).toBeTruthy()
+})

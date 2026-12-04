@@ -142,21 +142,117 @@ export type BodyMetric = {
   status: MetricStatus
   zone: BodyZone
 }
+export type ManualReport = {
+  id: string
+  reported_at: string
+  symptom: string
+  structure_keys: string[]
+  severity: 'warning' | 'critical'
+  incident_type: string
+  notes: string
+}
+export type ManualReportIn = {
+  symptom: string
+  structure_keys: string[]
+  severity: 'warning' | 'critical'
+  incident_type?: string | null
+  notes?: string
+}
+export type EmergencyEvent = {
+  id: string
+  at: string
+  kind: 'incident' | 'sos' | 'report' | 'reset'
+  title: string
+  severity: BodyRisk
+  detail: string
+  lat: number
+  lon: number
+}
+export type TelemetryIn = {
+  heart_rate_bpm?: number | null
+  body_temp_c?: number | null
+  spo2_pct?: number | null
+  hydration_pct?: number | null
+  resp_rate_bpm?: number | null
+  activity_score?: number | null
+  activity?: 'repos' | 'marche' | null
+  clear?: boolean
+}
 export type BodyHealth = {
   time: string
   risk: BodyRisk
   connected: boolean
   missing: MetricId[]
   activity: string
+  activity_score?: number
+  resp_rate_bpm?: number | null
+  resp_rate_status?: MetricStatus
+  explorer_id?: string
+  sector?: string
   lat: number
   lon: number
   scenario_id: string | null
+  auto_simulation?: boolean
+  next_scenario_in_s?: number | null
+  custom_active?: boolean
   metrics: BodyMetric[]
   zones: Partial<Record<BodyZone, MetricStatus>>
+  structures?: Record<string, 'warning' | 'critical'>
+  systemic_alert?: 'warning' | 'critical' | null
+  systemic_types?: string[]
   incidents: Incident[]
+  reports?: ManualReport[]
+  emergency_history?: EmergencyEvent[]
   escalation: Escalation
 }
-export type BodyHistoryPoint = { time: string; values: Partial<Record<MetricId, number>>; risk: BodyRisk }
+export type BodyHistoryPoint = {
+  time: string
+  values: Partial<Record<MetricId, number>>
+  resp_rate?: number | null
+  risk: BodyRisk
+}
+export type MissionPosition = [number, number]
+export type MissionSource = 'CH2019' | 'QrX16' | 'wearable'
+export type MissionEvent = {
+  id: string
+  kind: 'wildlife' | 'duplicate' | 'link_lost' | 'link_restored' | 'hydration' | 'hydration_recovered' | 'sos'
+  source: MissionSource
+  observed_at: string
+  received_at: string
+  position: MissionPosition
+  explorer_position: MissionPosition | null
+  evidence_id: string | null
+  measurement_pct: number | null
+  severity: 'warning' | 'critical' | null
+  incident_id: string | null
+  related_event_id: string | null
+  acknowledged_at: string | null
+  hq_acknowledged_at: string | null
+}
+type MissionDevice<T> = {
+  reading: { position: MissionPosition; observed_at: string; reading: T }
+  received_at: string
+  age_seconds: number
+  stale: boolean
+}
+type MissionRobotReading = { battery_pct: number; signal_dbm: number; water_l: number | null }
+type MissionWearableReading = { heart_rate_bpm: number; body_temp_c: number; hydration_pct: number; spo2_pct: number }
+export type MissionView = {
+  run_id: string
+  mode: 'simulation'
+  scenario: 'standard' | 'critical'
+  status: 'running' | 'paused' | 'complete'
+  elapsed_seconds: number
+  duration_seconds: number
+  track: MissionPosition[]
+  devices: {
+    CH2019?: MissionDevice<MissionRobotReading>
+    QrX16?: MissionDevice<MissionRobotReading>
+    wearable?: MissionDevice<MissionWearableReading>
+  }
+  events: MissionEvent[]
+  health: Pick<BodyHealth, 'metrics' | 'risk' | 'zones'> | null
+}
 export type SensorIn = { connected: boolean; missing: MetricId[] }
 export type Incident = {
   id: string
@@ -165,9 +261,12 @@ export type Incident = {
   description: string
   severity: 'warning' | 'critical'
   status: 'active' | 'acknowledged'
-  source: 'capteurs' | 'scenario'
+  source: 'capteurs' | 'scenario' | 'symptomes' | 'hybride' | 'environnement'
   detected_at: string
   zones: BodyZone[]
+  structures?: string[]
+  systemic?: boolean
+  basis_detail?: string
   advice: { summary: string; steps: string[]; do_not: string[]; escalate_if: string; disclaimer: string }
 }
 export type Escalation = {
@@ -187,6 +286,7 @@ export type BodyWeather = {
   storm_approaching: boolean
   heat_rising: boolean
   alerts: WeatherAlert[]
+  source?: 'simulator' | 'openweathermap' | 'open-meteo'
 }
 export type BodyScenario = { id: string; name: string; description: string; risk: BodyRisk }
 export type Sos = {
@@ -198,7 +298,7 @@ export type Sos = {
   lat: number
   lon: number
   vitals: Partial<Record<MetricId, number | null>>
-  status: 'transmis'
+  status: 'en_attente' | 'transmis' | 'echec'
   acknowledged: boolean
 }
 
@@ -450,9 +550,14 @@ export const api = {
   bodyHealth: () => req<BodyHealth>('/api/bodyhealth'),
   bodyHistory: (points = 24) => req<BodyHistoryPoint[]>(`/api/bodyhealth/history?points=${points}`),
   setBodySensor: (data: SensorIn) => post<BodyHealth>('/api/bodyhealth/sensor', data),
+  setCustomTelemetry: (data: TelemetryIn) => post<BodyHealth>('/api/v1/telemetry/custom', data),
+  submitBodyReport: (data: ManualReportIn) => post<BodyHealth>('/api/v1/reports', data),
   bodyScenarios: () => req<BodyScenario[]>('/api/bodyhealth/scenarios'),
-  bodyWeather: () => req<BodyWeather>('/api/bodyhealth/weather'),
+  bodyWeather: () => req<BodyWeather>('/api/v1/weather/current'),
   startBodyScenario: (scenario_id: string | null) => post<BodyHealth>('/api/bodyhealth/scenario', { scenario_id }),
+  randomBodyScenario: () => post<BodyHealth>('/api/v1/scenarios/random'),
+  setAutoSimulation: (enabled: boolean, interval_s = 25) =>
+    post<BodyHealth>('/api/v1/scenarios/auto', { enabled, interval_s }),
   resetBody: () => post<BodyHealth>('/api/bodyhealth/reset'),
   ackIncident: (id: string) => post<Incident>(`/api/bodyhealth/incidents/${encodeURIComponent(id)}/ack`),
   resolveIncident: (id: string) => post<Incident>(`/api/bodyhealth/incidents/${encodeURIComponent(id)}/resolve`),
@@ -461,6 +566,13 @@ export const api = {
   ackSos: (id: string) => post<Sos>(`/api/bodyhealth/sos/${encodeURIComponent(id)}/ack`),
 
   hq: () => req<HQSummary>('/api/hq/summary'),
+  mission: () => req<MissionView | null>('/api/mission', { cache: 'no-store' }),
+  startMission: (scenario: MissionView['scenario'] = 'standard') => post<MissionView>(`/api/mission/start?scenario=${scenario}`),
+  pauseMission: (paused: boolean) => post<MissionView>(`/api/mission/pause?paused=${paused}`),
+  resetMission: () => req<null>('/api/mission', { method: 'DELETE' }),
+  acknowledgeMissionEvent: (id: string) => post<MissionEvent>(`/api/mission/events/${encodeURIComponent(id)}/ack`),
+  acknowledgeMissionHQ: (id: string) => post<MissionEvent>(`/api/mission/events/${encodeURIComponent(id)}/ack-hq`),
+  sendMissionSOS: (id: string) => post<MissionEvent>(`/api/mission/events/${encodeURIComponent(id)}/sos`),
   escapeRecord: () => req<EscapeRecord | null>('/api/escape/record'),
   escapeStart: () => post<EscapeGame>('/api/escape/games'),
   escapeGame: (id: string, signal?: AbortSignal) =>

@@ -27,7 +27,7 @@ export function alarm(severity: Severity) {
   try {
     const ac = audio()
     if (!ac) return
-    void ac.resume?.()
+    void ac.resume?.()?.catch(() => {})
     for (let i = 0; i < beeps; i++) {
       const start = ac.currentTime + i * BEEP_S * 1.6
       const osc = ac.createOscillator()

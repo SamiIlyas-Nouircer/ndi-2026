@@ -1,11 +1,16 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { Map as LeafletMap, Marker, latLng } from 'leaflet'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { IncidentView } from '../api'
+import type { IncidentView, MissionView } from '../api'
 import { mockFetch } from '../test/fetch'
+import { bodyHealth, hydrationWarning } from '../test/fixtures'
 import { Cockpit } from './Cockpit'
-import { actorPositions, canyon, timing } from './mission'
+import { FieldGuide } from './FieldGuide'
+import { MissionCriticalAlert } from './MissionCriticalAlert'
+import { actorPositions, canyon, routes, timing } from './mission'
 import { scoutHazards } from './scoutHazards'
+
+vi.mock('../bodyhealth/Anatomy3D', () => ({ Anatomy3D: () => <div>Vue anatomique</div> }))
 
 vi.hoisted(() => {
   // Leaflet checks for SVG support when its module loads. jsdom implements the
@@ -13,6 +18,10 @@ vi.hoisted(() => {
   Object.defineProperty(SVGSVGElement.prototype, 'createSVGRect', {
     configurable: true,
     value: () => ({}),
+  })
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', '') } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute('open') } },
   })
 })
 
@@ -41,6 +50,96 @@ function prepare() {
     fireEvent.click(screen.getByRole('checkbox', { name }))
   }
 }
+
+it('keeps the simulated reading and its event in a contextual guide draft', () => {
+  const hydrationAlert = { id: 'sesriem-run:3', measurement_pct: 55, observed_at: '2026-12-03T14:26:14+02:00' }
+  render(<FieldGuide initialArticle="hydratation" hydrationAlert={hydrationAlert} position={canyon} onClose={() => {}} />)
+  expect(screen.getByText('55 %', { exact: true })).toBeTruthy()
+  expect(screen.getByText('14:26:14').getAttribute('datetime')).toBe(hydrationAlert.observed_at)
+  expect(screen.getByRole('img', { name: /consulte son bracelet/ }).getAttribute('src')).toMatch(/bracelet-sesriem\.webp$/)
+  click('Préparer un message pour le QG')
+  const draft = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Brouillon local' })
+  expect(draft.value).toContain(`Événement ${hydrationAlert.id}`)
+  click('Toutes les fiches')
+  click('Petite coupure')
+  expect(screen.queryByText('55 %', { exact: true })).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'Brouillon local' })).toBeNull()
+})
+
+it('requires confirmation for a simulated SOS and keeps the alert available after a failure', async () => {
+  vi.useRealTimers()
+  let firstAttempt = true
+  const event = { ...hydrationWarning, measurement_pct: 35, severity: 'critical' } as const
+  const request = mockFetch((url) => {
+    expect(url).toBe('/api/mission/events/sesriem-run%3A3/sos')
+    if (firstAttempt) {
+      firstAttempt = false
+      return { status: 503 }
+    }
+    return { body: event }
+  })
+  const refresh = vi.fn(async () => {})
+  const acknowledge = vi.fn()
+  const props = { event, refresh, acknowledge }
+  const alert = render(<MissionCriticalAlert {...props} sent={false} />)
+  click('Préparer un SOS simulé')
+  expect(request).not.toHaveBeenCalled()
+  click('Revenir à l’alerte')
+  click('Préparer un SOS simulé')
+  click('Confirmer le SOS simulé')
+  expect((await screen.findByRole('alert')).textContent).toMatch(/SOS indisponible/)
+  click('Confirmer le SOS simulé')
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+  alert.rerender(<MissionCriticalAlert {...props} sent />)
+  expect(screen.getByRole('status').textContent).toMatch(/enregistré par Star Command/)
+  click('Acquitter et revenir à la carte')
+  expect(acknowledge).toHaveBeenCalledOnce()
+})
+
+it('joins a shared run, reads stale rover telemetry and acknowledges the wearable episode', async () => {
+  vi.useRealTimers()
+  const run: MissionView = {
+    run_id: 'sesriem-run', mode: 'simulation', scenario: 'standard', status: 'running',
+    elapsed_seconds: 20, duration_seconds: 34, track: routes['access-road'].points,
+    devices: { QrX16: {
+      reading: { position: canyon, observed_at: hydrationWarning.observed_at, reading: { battery_pct: 82, signal_dbm: -68, water_l: 4 } },
+      received_at: hydrationWarning.received_at, age_seconds: 5, stale: true,
+    } },
+    events: [hydrationWarning], health: bodyHealth,
+  }
+  let active: MissionView | null = null
+  mockFetch((url, request) => {
+    if (url.startsWith('/api/mission/start')) active = run
+    if (url.endsWith('/ack') && active) {
+      active = { ...active, events: [{ ...hydrationWarning, acknowledged_at: hydrationWarning.received_at }] }
+    }
+    if (url.includes('/api/mission/pause') && active) {
+      active = { ...active, status: url.endsWith('true') ? 'paused' : 'running' }
+    }
+    if (request?.method === 'DELETE') active = null
+    return { body: active }
+  })
+  try {
+    render(<Cockpit />)
+    click('Démarrer la démo partagée')
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^QrX16, Support rover, 82 percent battery/ }))
+    expect(screen.getByText(/Dernière télémétrie il y a 5 s · Liaison perdue/)).toBeTruthy()
+    expect(screen.getByText('4 L')).toBeTruthy()
+    click('Voir Santé')
+    expect(screen.getByText('Vue anatomique')).toBeTruthy()
+    click('Acquitter')
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    click('Back to mission')
+    click('Mettre en pause')
+    fireEvent.click(await screen.findByRole('button', { name: 'Reprendre' }))
+    expect(await screen.findByRole('button', { name: 'Mettre en pause' })).toBeTruthy()
+    click('Terminer la démo')
+    expect(await screen.findByRole('button', { name: 'Démarrer la démo partagée' })).toBeTruthy()
+  } finally {
+    sessionStorage.removeItem('namib-mission-run')
+  }
+})
 
 const sharedIncident: IncidentView = {
   simulation: true,
@@ -249,10 +348,6 @@ it('previews, dispatches and stops rover commands independently of the expeditio
 
 it('opens the incident guide, copies a simulation draft and returns to the observation', async () => {
   mockFetch((url) => String(url).startsWith('/api/incidents/inc-001') ? { body: sharedIncident } : { body: { events: [], total_calls: 0, refusals: 0, injections_neutralised: 0, by_tool: {}, by_outcome: {}, seal_head: '' } })
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', '') } },
-    close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute('open') } },
-  })
   const writeText = vi.fn().mockRejectedValueOnce(new Error('Clipboard permission denied')).mockResolvedValueOnce(undefined)
   vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }))
   render(<Cockpit />)
@@ -308,18 +403,18 @@ it('lets a phone user choose an off-track point and send a rover to the same des
   expect(screen.getByText('En route')).toBeTruthy()
 })
 
-it('reports a scout discovery once and opens the simulated observation details', () => {
+it.each([scoutHazards[0], scoutHazards[4]])('reports $id once and opens the simulated observation details', (hazard) => {
   const setView = vi.spyOn(LeafletMap.prototype, 'setView')
   render(<Cockpit />)
   const map = setView.mock.contexts[0] as LeafletMap
   click('CH2019, Camera scout, 74 percent battery')
   click('Explorer un point')
-  act(() => { map.fire('click', { latlng: latLng(scoutHazards[0].position) }) })
+  act(() => { map.fire('click', { latlng: latLng(hazard.position) }) })
   click('Confirmer l’envoi')
   act(() => { vi.advanceTimersByTime(20_000) })
-  click('1 signalement')
+  fireEvent.click(screen.getByRole('button', { name: /signalement/ }))
   expect(screen.getByRole('heading', { name: 'Signalements du robot' })).toBeTruthy()
-  expect(screen.getByText(scoutHazards[0].detail)).toBeTruthy()
+  expect(screen.getAllByText(hazard.detail)).toHaveLength(1)
 })
 
 it('moves the explorer directly to the replay position when reduced motion is enabled', () => {
@@ -341,4 +436,41 @@ it('moves the explorer directly to the replay position when reduced motion is en
   act(() => { vi.advanceTimersByTime(timing.tick * 3) })
   const expected = actorPositions('access-road', timing.tick * 3, false).explorer
   expect(actors[0].getLatLng().equals(latLng(expected))).toBe(true)
+})
+
+it('keeps the explorer position when changing destination during a paused walk', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }))
+  const views = vi.spyOn(LeafletMap.prototype, 'setView')
+  render(<Cockpit />)
+  const map = views.mock.contexts[0] as LeafletMap
+  const markers: Marker[] = []
+  map.eachLayer((layer) => {
+    if (layer instanceof Marker && layer.options.title === 'Explorer') markers.push(layer)
+  })
+  const [explorer] = markers
+  prepare()
+  click('Start mission')
+  act(() => { vi.advanceTimersByTime(timing.tick * 10) })
+  click('Pause mission')
+  const position = explorer.getLatLng()
+  click('Changer de destination')
+  act(() => { map.fire('click', { latlng: latLng(canyon) }) })
+  expect(explorer.getLatLng().equals(position)).toBe(true)
+  expect(screen.getByText('Nouvel itinéraire depuis votre position.')).toBeTruthy()
+  click('Resume mission')
+  act(() => { vi.advanceTimersByTime(timing.tick * 2) })
+  expect(explorer.getLatLng().equals(position)).toBe(false)
+})
+
+it('scans the remaining route and shows mapped coverage without moving the explorer', () => {
+  render(<Cockpit />)
+  click('CH2019, Camera scout, 74 percent battery')
+  click('Scanner le trajet restant')
+  const coverage = screen.getByRole<HTMLProgressElement>('progressbar', { name: 'Couverture du scan' })
+  expect(coverage.value).toBe(0)
+  act(() => { vi.advanceTimersByTime(15_000) })
+  expect(screen.getByText('Scanné par CH2019')).toBeTruthy()
+  expect(coverage.value).toBeGreaterThan(0)
+  click('Back to mission')
+  expect(screen.getByRole('button', { name: 'Start mission' })).toBeTruthy()
 })

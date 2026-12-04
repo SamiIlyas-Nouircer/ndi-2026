@@ -110,8 +110,9 @@ export function palette(hour: number): Palette {
       '--silhouette': hex(mix(shade, black, 0.6)),
       '--streak': hex(mix(rgb(sand), [255, 255, 255], 0.55)),
       '--night': night.toFixed(3),
-      '--trail-ink': ground === 'clair' ? '#3a2314' : '#f4eadb',
-      '--trail-muted': ground === 'clair' ? '#4f3626' : '#dccbb5',
+      // The ink of the mission cockpit on light sand, its paper on dark sand.
+      '--trail-ink': ground === 'clair' ? '#183329' : '#faf8f1',
+      '--trail-muted': ground === 'clair' ? '#1f3d31' : '#d9e2d6',
     },
   }
 }

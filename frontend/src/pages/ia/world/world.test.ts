@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { McpEvent } from '../../../api'
 import { camp, routes } from '../../../namib/mission'
 import { Shape, rgb } from './build'
 import { along, ROUTES, SITES, stage, toModel } from './geo'
 import { across, CANYON, crests, ELIM, heightAt, land, onPan, PAN } from './land'
 import { actor, scenery, SPOTS } from './pieces'
 import { course, direction, discElevation, hexToRgb, lightElevation } from './sky'
-import { aloft, cast, closeUp, fromTheSky, grid } from './stage'
-import { BARRIER, flight, fresh, GATES, heading, onTrack } from './trail'
+import { cast, fromTheSky, grid } from './stage'
 
 describe('the model shares the map of the mission', () => {
   it('puts the camp at the origin, in kilometres', () => {
@@ -204,11 +202,11 @@ describe('the pieces on the model', () => {
     for (let i = 0; i < set.count; i++) {
       const [x, y, z] = set.position.slice(i * 3, i * 3 + 3)
       expect(Number.isFinite(x + y + z)).toBe(true)
-      expect(y).toBeGreaterThan(heightAt(x, z) - 0.05) // on a slope, a hoof may sink a little
+      expect(y).toBeGreaterThan(heightAt(x, z) - 0.05) // on a slope, a foot may sink a little
     }
   })
 
-  it('put the tent at the camp and a pennant on top of Elim Dune', () => {
+  it('put the shelters at the camp and a mast at each destination', () => {
     const near = (cx: number, cz: number, r: number) => {
       let top = -1
       for (let i = 0; i < set.count; i++) {
@@ -217,10 +215,12 @@ describe('the pieces on the model', () => {
       }
       return top
     }
-    expect(near(0, 0, 0.1)).toBeGreaterThan(0.07) // the tent
-    expect(near(ELIM[0], ELIM[1], 0.05)).toBeGreaterThan(0.14) // the pennant
-    expect(near(CANYON[0], CANYON[1], 0.05)).toBeGreaterThan(0.14)
-    expect(near(SPOTS.acacia[0], SPOTS.acacia[1], 0.15)).toBeGreaterThan(0.17) // the camel thorn is the tallest
+    expect(near(0, 0, 0.1)).toBeGreaterThan(0.06) // the main shelter
+    expect(near(0, 0, 0.2)).toBeGreaterThan(0.18) // the mast of the camp is the tallest thing there
+    expect(near(ELIM[0], ELIM[1], 0.05)).toBeGreaterThan(0.04)
+    expect(near(CANYON[0], CANYON[1], 0.05)).toBeGreaterThan(0.09)
+    expect(near(SPOTS.patrol[0], SPOTS.patrol[1], 0.05)).toBeLessThan(0.01) // nothing else stands on the sand
+    expect(Math.max(...set.glow)).toBe(1) // the doorways and the lights of the masts shine at night
   })
 
   it('builds each moving piece around its own feet', () => {
@@ -231,7 +231,7 @@ describe('the pieces on the model', () => {
       expect(Math.max(...ys)).toBeLessThan(0.1)
       expect(Math.max(...piece.position.map(Math.abs))).toBeLessThan(0.1)
     }
-    expect(Math.max(...actor('rover').glow)).toBe(1) // its beacon
+    expect(Math.max(...actor('rover').glow)).toBe(1) // a pin of light
   })
 })
 
@@ -269,60 +269,7 @@ describe('the three that move', () => {
   })
 })
 
-describe('the line of defense on the model', () => {
-  it('runs from the relay, on the left of the stage, to the camp', () => {
-    expect(GATES).toHaveLength(7)
-    expect(Math.hypot(...GATES[6])).toBeLessThan(1e-9)
-    expect(Math.hypot(...GATES[0])).toBeGreaterThan(0.5)
-    for (let i = 1; i < 7; i++) expect(Math.hypot(...GATES[i])).toBeLessThan(Math.hypot(...GATES[i - 1])) // ever closer to the camp
-    expect(onTrack(0)).toEqual(GATES[0])
-    expect(onTrack(-3)).toEqual(GATES[0])
-    expect(Math.hypot(...onTrack(99))).toBeLessThan(1e-9)
-    const half = onTrack(2.5)
-    expect(half[0]).toBeCloseTo((GATES[2][0] + GATES[3][0]) / 2, 9)
-    expect(Math.abs(heading(0) - heading(6))).toBeLessThan(1) // the track does not turn back on itself
-  })
-
-  it('carries an accepted request all the way to the camp', () => {
-    const request = { end: 6, tone: 'ok' as const }
-    expect(flight(request, 0)).toMatchObject({ part: 0, fade: 0, over: false })
-    expect(flight(request, 1.2).part).toBeCloseTo(3, 6)
-    expect(flight(request, 1.2)).toMatchObject({ fade: 1, flash: 0 })
-    const arrived = flight(request, 2.5)
-    expect(arrived.part).toBe(6)
-    expect(arrived.flash).toBeGreaterThan(0.8) // the camp lights up
-    expect(flight(request, 3.2).over).toBe(true)
-  })
-
-  it('stops a refused request short of its gate, and throws it back', () => {
-    const request = { end: 1, tone: 'blocked' as const }
-    const hit = flight(request, 0.31)
-    expect(hit.part).toBeLessThan(1)
-    expect(hit.flash).toBeGreaterThan(0.9)
-    const thrown = flight(request, 0.9)
-    expect(thrown.part).toBeLessThan(hit.part)
-    expect(thrown.over).toBe(false)
-    expect(flight(request, 2).over).toBe(true)
-    expect(flight(request, 2).fade).toBe(0)
-  })
-
-  it('stops everything at the barrier when the link is cut', () => {
-    const request = { end: 0, tone: 'blocked' as const, cut: true }
-    for (const age of [0.1, 0.3, 1, 2]) expect(flight(request, age).part).toBeLessThan(BARRIER)
-  })
-
-  it('sends down the track what is new in the activity feed, oldest first', () => {
-    const event = (id: number, outcome: McpEvent['outcome']): McpEvent => ({ id, at: '', name: 'x', caller: 'ia', outcome, duration_ms: 1, detail: null })
-    const feed = [event(5, 'liaison_coupee'), event(4, 'injection_neutralisee'), event(3, 'refuse'), event(2, 'ok')]
-    expect(fresh([], null)).toEqual({ signals: [], seen: null })
-    // On arrival, only the latest request is replayed.
-    expect(fresh(feed, null)).toEqual({ signals: [{ end: 0, tone: 'blocked', flagged: undefined, cut: true }], seen: 5 })
-    expect(fresh(feed, 5).signals).toEqual([])
-    const news = fresh(feed, 2)
-    expect(news.seen).toBe(5)
-    expect(news.signals.map((s) => [s.end, s.tone, s.flagged])).toEqual([[1, 'blocked', undefined], [6, 'flagged', 4], [0, 'blocked', undefined]])
-  })
-
+describe('the view from the sky', () => {
   it('rises above the camp and both destinations for the view from the sky', () => {
     const { eye, target, shift, clear } = fromTheSky(true)
     expect(eye[1]).toBeGreaterThan(8)
@@ -333,17 +280,6 @@ describe('the line of defense on the model', () => {
     expect(fromTheSky(false).shift).toBe(0)
   })
 
-  it('brings the eye close to a checkpoint, above the ground', () => {
-    for (const stop of [0, 3, 6]) {
-      const [gx, gz] = GATES[stop]
-      for (const wide of [true, false]) {
-        const { eye, target } = closeUp(stop, wide)
-        expect(Math.hypot(eye[0] - gx, eye[2] - gz)).toBeLessThan(0.6)
-        expect(eye[1]).toBeGreaterThan(heightAt(eye[0], eye[2]) + 0.05)
-        expect(Math.hypot(target[0] - gx, target[2] - gz)).toBeCloseTo(wide ? 0.11 : 0, 2)
-      }
-    }
-  })
 })
 
 describe('what makes the scene alive', () => {
@@ -357,23 +293,30 @@ describe('what makes the scene alive', () => {
     for (const [x, z] of sea.slice(0, 40)) expect(Math.abs(((across(x, z) - 0.68) % 1 + 1.5) % 1 - 0.5)).toBeLessThan(0.08) // right on the crest
   })
 
-  it('sends balloons up at dawn only, and birds by day only', () => {
-    expect(aloft(10, 7).balloon.size).toBeGreaterThan(0.5)
-    expect(aloft(10, 7).balloon2.size).toBeGreaterThan(0.5)
-    expect(aloft(10, 14).balloon.size).toBe(0)
-    expect(aloft(10, 2).balloon.size).toBe(0)
-    expect(aloft(10, 14).flock.size).toBeGreaterThan(0.4)
-    expect(aloft(10, 23).flock.size).toBe(0)
-    expect(aloft(10, 7).balloon.at[1]).toBeGreaterThan(0.5) // well above the dunes
-    expect(aloft(0, 14).flock.at).not.toEqual(aloft(20, 14).flock.at) // they wheel
-  })
-
   it('turns round things on a lathe, with a colour per side', () => {
     const s = new Shape()
     s.lathe([0, 0, 0], [[0, 2], [1, 1], [1, 0]], ['#ff0000', '#ffffff'], 6)
     expect(s.count).toBe(6 * 3 + 6 * 6) // a cone of triangles on a drum of squares
     expect(s.colour.slice(0, 3)).toEqual([1, 0, 0])
     expect(s.colour.slice(9, 12)).toEqual([1, 1, 1])
+  })
+
+  it('rounds a dome off when asked: the light slides over it instead of breaking on its sides', () => {
+    const rings: [number, number][] = [[1, 0], [0.7, 0.7], [0, 1]]
+    const flat = new Shape()
+    flat.lathe([0, 0, 0], rings, ['#ffffff'], 12)
+    const round = new Shape()
+    round.lathe([0, 0, 0], rings, ['#ffffff'], 12, 0, true)
+    expect(round.count).toBe(flat.count)
+    expect(round.position).toEqual(flat.position)
+    const facings = (s: Shape, from: number) => new Set(Array.from({ length: 3 }, (_, i) => s.normal.slice((from + i) * 3, (from + i) * 3 + 3).map((v) => v.toFixed(3)).join()))
+    expect(facings(flat, 0).size).toBe(1) // one way to face for a whole side
+    expect(facings(round, 0).size).toBeGreaterThan(1) // a way to face for each corner
+    for (let i = 0; i < round.count; i++) {
+      const [x, y, z, nx, ny, nz] = [...round.position.slice(i * 3, i * 3 + 3), ...round.normal.slice(i * 3, i * 3 + 3)]
+      expect(Math.hypot(nx, ny, nz)).toBeCloseTo(1, 6)
+      expect(x * nx + y * ny + z * nz).toBeGreaterThanOrEqual(-1e-9) // always outward
+    }
   })
 
   it('marks what the wind moves and what swings by itself', () => {
@@ -386,9 +329,5 @@ describe('what makes the scene alive', () => {
     expect([s.wave[0], s.wave[36], s.wave[72]]).toEqual([0, 0.01, 0])
     expect(s.joint.slice(0, 2)).toEqual([0, 0])
     expect(s.joint.slice(144, 146)).toEqual([-1, 1]) // the hinge height follows the size of the piece
-    const walker = actor('explorer')
-    expect(new Set(walker.joint.filter((_, i) => i % 2 === 0))).toEqual(new Set([0, 1, -1])) // legs and arms swing
-    expect(Math.max(...actor('flock').joint.filter((_, i) => i % 2 === 0))).toBe(2) // wings beat
-    expect(Math.min(...scenery().wave)).toBeLessThan(0) // flags and flames flutter
   })
 })

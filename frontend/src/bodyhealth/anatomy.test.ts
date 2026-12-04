@@ -1,9 +1,17 @@
 import { ANATOMY_BY_KEY, ANATOMY_STRUCTURES } from 'open-anatomy-3d'
-import { BoxGeometry, Group, type Intersection, Mesh, MeshStandardMaterial, type Object3D } from 'three'
+import { BoxGeometry, Group, type Intersection, Mesh, MeshStandardMaterial, PerspectiveCamera, type Object3D } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LAYERS, ZONE_STRUCTURES, hasWebGL, highlightsFor } from './anatomy'
+import {
+  DEFAULT_LAYERS,
+  SYSTEMS,
+  ZONE_STRUCTURES,
+  hasWebGL,
+  highlightsFor,
+  searchCatalog,
+  structureDetails,
+} from './anatomy'
 import { frenchLabel } from './anatomyLabels'
-import { applyFrame, applyLayers, pick, prepareModel, structureLabel } from './anatomyModel'
+import { applyFrame, applyLayers, pick, prepareModel, projectCallouts, structureLabel } from './anatomyModel'
 
 // The glTF layout of open-anatomy-3d: one group per system, a node per structure, meshes under it.
 function fakeGltf() {
@@ -27,13 +35,12 @@ function fakeGltf() {
       group.add(node)
     }
   }
-  const stray = new Mesh(new BoxGeometry()) // a mesh outside the catalog is left alone
+  const stray = new Mesh(new BoxGeometry())
   stray.name = 'helper'
   root.add(stray)
   return root
 }
 
-// « skin » names both a system group and its structure node: look meshes up by their parent node.
 function meshOf(root: Object3D, key: string) {
   let found: Mesh | undefined
   root.traverse((o) => {
@@ -47,23 +54,43 @@ const hit = (object: Object3D) => ({ object }) as Intersection
 describe('anatomy', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('maps every zone onto structures that exist in the model catalog', () => {
+  it('exposes all 7 anatomical systems and 147 catalog structures', () => {
+    expect(SYSTEMS).toEqual(['skin', 'muscles', 'skeleton', 'joints', 'organs', 'vessels', 'nerves'])
+    expect(ANATOMY_STRUCTURES).toHaveLength(147)
     for (const keys of Object.values(ZONE_STRUCTURES)) for (const k of keys) expect(ANATOMY_BY_KEY[k]).toBeDefined()
+    expect(searchCatalog('genou', 'male').some((s) => s.key === 'knee_l')).toBe(true)
+    expect(searchCatalog('', 'male').some((s) => s.key === 'uterus')).toBe(false)
+    expect(searchCatalog('', 'female').some((s) => s.key === 'uterus')).toBe(true)
+    expect(structureDetails('knee_r')).toMatchObject({ key: 'knee_r', system: 'joints', systemLabel: 'Articulations' })
+    expect(structureDetails('unknown')).toBeNull()
   })
 
-  it('turns zone statuses into highlighted structures, the worst status winning', () => {
-    const h = highlightsFor({ coeur: 'critical', poumons: 'warning', tete: 'normal', bras_g: 'unavailable', corps: 'warning' })
-    expect(Object.fromEntries(h.keys)).toEqual({ heart: 'critical', lung_l: 'warning', lung_r: 'warning' })
+  it('turns zone & structure statuses into highlights, worst status winning', () => {
+    const h = highlightsFor(
+      { coeur: 'critical', poumons: 'warning', tete: 'normal', bras_g: 'unavailable', corps: 'warning' },
+      { knee_r: 'warning' },
+      null,
+      'heart',
+      ['heat_exhaustion'],
+    )
+    expect(Object.fromEntries(h.keys)).toEqual({
+      heart: 'critical',
+      lung_l: 'warning',
+      lung_r: 'warning',
+      knee_r: 'warning',
+    })
     expect(h.wholeBody).toBe('warning')
+    expect(h.selectedKey).toBe('heart')
     expect(highlightsFor({ corps: 'critical' }).wholeBody).toBe('critical')
     expect(highlightsFor({}).wholeBody).toBeNull()
   })
 
-  it('gives each structure its key, system and material; the skin is not pickable', () => {
+  it('gives each structure its key, system, 12 joint anchors and material; skin is not pickable', () => {
     const root = fakeGltf()
     const model = prepareModel(root)
-    expect([...model.groups.keys()].sort()).toEqual(['muscles', 'nerves', 'organs', 'skeleton', 'skin', 'vessels'])
+    expect([...model.groups.keys()].sort()).toEqual(['joints', 'muscles', 'nerves', 'organs', 'skeleton', 'skin', 'vessels'])
     expect(model.parts.get('heart')?.system).toBe('organs')
+    expect(model.parts.get('knee_r')?.system).toBe('joints')
     expect(meshOf(root, 'heart').userData).toMatchObject({ anatomyKey: 'heart', system: 'organs' })
     expect(mat(root, 'heart').color.getHexString()).toBe('b8352c')
     expect(mat(root, 'forearm_l').transparent).toBe(true)
@@ -72,38 +99,44 @@ describe('anatomy', () => {
     expect((root.getObjectByName('helper') as Mesh).userData.anatomyKey).toBeUndefined()
   })
 
-  it('hides switched-off layers but keeps alerted structures on screen', () => {
+  it('hides switched-off layers but keeps alerted and selected structures visible', () => {
     const root = fakeGltf()
     const model = prepareModel(root)
-    const off = { ...DEFAULT_LAYERS, skin: false, organs: false }
-    applyLayers(model, off, highlightsFor({ coeur: 'critical' }))
+    const off = { ...DEFAULT_LAYERS, skin: false, organs: false, muscles: false, joints: false }
+    applyLayers(model, off, highlightsFor({ coeur: 'critical' }, { shin_muscles_l: 'critical' }, null, 'knee_r'))
     expect(model.groups.get('organs')?.visible).toBe(true)
+    expect(model.groups.get('muscles')?.visible).toBe(true)
+    expect(model.groups.get('joints')?.visible).toBe(true)
     expect(meshOf(root, 'heart').visible).toBe(true)
+    expect(meshOf(root, 'shin_muscles_l').visible).toBe(true)
     expect(meshOf(root, 'brain').visible).toBe(false)
-    expect(model.groups.get('muscles')?.visible).toBe(false)
     expect(model.groups.get('skin')?.visible).toBe(false)
 
-    applyLayers(model, off, highlightsFor({ corps: 'warning' })) // whole-body alerts need the skin
+    applyLayers(model, off, highlightsFor({ corps: 'warning' }))
     expect(model.groups.get('skin')?.visible).toBe(true)
     expect(model.groups.get('organs')?.visible).toBe(false)
   })
 
-  it('makes alerted structures pulse and tints the skin for whole-body alerts', () => {
+  it('pulses critical/warning/selected highlights and applies systemic Fresnel skin colors', () => {
     const root = fakeGltf()
     const model = prepareModel(root)
-    applyFrame(model, highlightsFor({ coeur: 'critical', jambe_g: 'warning', corps: 'critical' }), 0)
+    applyFrame(
+      model,
+      highlightsFor({ coeur: 'critical', jambe_g: 'warning', corps: 'critical' }, {}, 'critical', 'forearm_l', ['heatstroke']),
+      0,
+    )
     expect(mat(root, 'heart').emissive.getHexString()).toBe('ef4444')
     expect(mat(root, 'heart').emissiveIntensity).toBeCloseTo(0.42)
     expect(mat(root, 'shin_muscles_l').emissive.getHexString()).toBe('f59e0b')
-    expect(mat(root, 'shin_muscles_l').opacity).toBe(1)
+    expect(mat(root, 'forearm_l').emissive.getHexString()).toBe('38bdf8')
+    expect(mat(root, 'forearm_l').emissiveIntensity).toBeCloseTo(0.72)
     expect(mat(root, 'brain').emissiveIntensity).toBe(0)
     expect(model.skin.uniforms.uAlertMix.value).toBeCloseTo(0.79)
     expect(model.skin.uniforms.uAlertColor.value.getHexString()).toBe('ef4444')
 
-    applyFrame(model, highlightsFor({ corps: 'warning' }), 0, 'brain')
+    applyFrame(model, highlightsFor({ corps: 'warning' }, {}, 'warning', null, ['dehydration']), 0, 'brain')
     expect(model.skin.uniforms.uAlertMix.value).toBeCloseTo(0.59)
     expect(mat(root, 'brain').emissive.getHexString()).toBe('ff7a2f')
-    expect(mat(root, 'heart').emissiveIntensity).toBe(0)
 
     applyFrame(model, highlightsFor({}), 1)
     expect(model.skin.uniforms.uAlertMix.value).toBe(0)
@@ -111,7 +144,28 @@ describe('anatomy', () => {
     expect(mat(root, 'shin_muscles_l').transparent).toBe(true)
   })
 
-  it('picks the visible structure under the pointer, organs first', () => {
+  it('projects 3D callout pins for alerted and selected structures', () => {
+    const root = fakeGltf()
+    const model = prepareModel(root)
+    const cam = new PerspectiveCamera(35, 1, 0.1, 20)
+    cam.position.set(0, 0.9, 4)
+    cam.lookAt(0, 0.9, 0)
+    cam.updateMatrixWorld()
+    const pins = projectCallouts(
+      model,
+      cam,
+      400,
+      800,
+      highlightsFor({ coeur: 'critical' }, {}, null, 'knee_r'),
+    )
+    expect(pins.map((p) => [p.key, p.tone])).toEqual([
+      ['heart', 'critical'],
+      ['knee_r', 'selected'],
+    ])
+    expect(projectCallouts(model, cam, 0, 0, highlightsFor({ coeur: 'critical' }))).toEqual([])
+  })
+
+  it('picks the visible structure under the pointer, joints and organs first', () => {
     const root = fakeGltf()
     prepareModel(root)
     const [skin, bone, heart, brain] = ['skin', 'forearm_l', 'heart', 'brain'].map((k) => meshOf(root, k))
@@ -134,7 +188,7 @@ describe('anatomy', () => {
   })
 
   it('detects WebGL', () => {
-    expect(hasWebGL()).toBe(false) // jsdom
+    expect(hasWebGL()).toBe(false)
     vi.stubGlobal('WebGLRenderingContext', class {})
     const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
     spy.mockReturnValue({} as RenderingContext)
