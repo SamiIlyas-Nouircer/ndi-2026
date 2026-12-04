@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, type McpAction, type McpActionStatus } from '../api'
-import { getPin, setPin as rememberPin } from '../pin'
+import { usePin } from '../pin'
 import { usePoll } from '../usePoll'
 
 const DONE: Record<Exclude<McpActionStatus, 'en_attente'>, string> = {
@@ -25,7 +25,7 @@ function explain(error: unknown): string {
 // `banner`: on every page, only while something waits. `page`: full list on the IA page.
 export function McpProposals({ variant }: { variant: 'banner' | 'page' }) {
   const { data, refresh } = usePoll(api.mcpActions, 3000)
-  const [pin, setPin] = useState(getPin)
+  const [pin, setPin] = usePin()
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -54,10 +54,7 @@ export function McpProposals({ variant }: { variant: 'banner' | 'page' }) {
         type="password"
         autoComplete="off"
         value={pin}
-        onInput={(e) => {
-          rememberPin((e.target as HTMLInputElement).value)
-          setPin(getPin())
-        }}
+        onInput={(e) => setPin((e.target as HTMLInputElement).value)}
       />
     </label>
   )

@@ -51,6 +51,28 @@ describe('<McpProposals />', () => {
     expect(headers['X-Cockpit-Pin']).toBe('0000')
   })
 
+  it('takes the PIN typed in any other PIN field of the page, and fills every field with it', async () => {
+    const fetch = serveApi({
+      'GET /api/mcp/actions': () => ({ body: { ...proposals, pin_required: true } }),
+      'POST /api/mcp/actions/A-1A2B3C/decision': () => ({ body: decided }),
+    })
+    render(
+      <div>
+        <McpProposals variant="banner" />
+        <McpProposals variant="page" />
+      </div>,
+    )
+    await vi.waitFor(() => expect(screen.getAllByLabelText('Cockpit PIN')).toHaveLength(2))
+    const [banner, page] = screen.getAllByLabelText('Cockpit PIN')
+    fireEvent.input(page, { target: { value: 'typed-once-on-the-page' } })
+    expect((banner as HTMLInputElement).value).toBe('typed-once-on-the-page')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Approve' })[0])
+    await screen.findByText('A-1A2B3C approved #7')
+    const call = fetch.mock.calls.find(([url]) => String(url).includes('/decision'))
+    expect(((call?.[1]?.headers ?? {}) as Record<string, string>)['X-Cockpit-Pin']).toBe('typed-once-on-the-page')
+    fireEvent.input(banner, { target: { value: '' } }) // the PIN lives in the page's memory only: leave it empty
+  })
+
   it.each([
     [409, 'Already handled or expired.'],
     [429, 'Too many wrong codes: controls locked for 5 minutes.'],

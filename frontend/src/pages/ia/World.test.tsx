@@ -117,6 +117,21 @@ describe('the scene at the top of the IA page', () => {
     expect(localStorage.getItem('namib.ia.vue')).toBe('dessin')
   })
 
+  it('opens the model again on a fresh canvas after the drawing', async () => {
+    with3d()
+    const { container } = render(<World {...look(13)} snap={snapshot} />)
+    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    const first = container.querySelector('canvas')
+    fireEvent.click(screen.getByRole('button', { name: 'Drawing' }))
+    expect(container.querySelector('canvas')).toBeNull() // the model is gone, and so is its canvas
+    expect(container.querySelector('svg.desert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Relief' }))
+    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    const second = container.querySelector('canvas')
+    expect(second).toBeTruthy()
+    expect(second).not.toBe(first) // the old one gave its graphics context back: never reuse it
+  })
+
   it('does not even fetch the model for a person who prefers the drawing', async () => {
     localStorage.setItem('namib.ia.vue', 'dessin')
     const gpu = with3d()
@@ -134,10 +149,11 @@ describe('the scene at the top of the IA page', () => {
     await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     expect(container.querySelector('svg.desert')).toBeNull() // the drawing leaves the stage
     await gpu.settle()
+    const start = gpu.draws.length
     gpu.frame()
-    expect(painted()).toBe(1)
-    expect(gpu.draws[0]).toBe('arrays') // the sky first
-    expect(gpu.draws.length).toBeGreaterThan(12) // then the ground, the pieces, their shadows, the lamps, the sand, the lens
+    expect(painted()).toBeGreaterThanOrEqual(1) // whether the model was already loaded or not
+    expect(gpu.draws[start]).toBe('arrays') // the sky first
+    expect(gpu.draws.length - start).toBeGreaterThan(12) // then the ground, the pieces, their shadows, the lamps, the sand, the lens
 
     for (const id of ['camp', 'summit', 'canyon', 'explorer', 'rover', 'scout']) {
       expect((container.querySelector(`.pin-${id}`) as HTMLElement).style.transform).toMatch(/^translate\(/)

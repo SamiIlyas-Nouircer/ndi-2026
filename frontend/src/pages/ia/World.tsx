@@ -196,7 +196,8 @@ export function World({ hour, snap, colours, night, cut, beat = null }: Props) {
       onPointerLeave={leave}
     >
       {drawn && <Desert hour={hour} snap={snap} />}
-      <canvas className="world-canvas" ref={canvas} role="presentation" />
+      {/* A new canvas each time the model opens: the last one gave its graphics context back when it closed. */}
+      {wants && <canvas className="world-canvas" ref={canvas} role="presentation" />}
       {able && (
         <div className="view-switch" role="group" aria-label="View of the scene">
           {VIEWS.map((v) => (

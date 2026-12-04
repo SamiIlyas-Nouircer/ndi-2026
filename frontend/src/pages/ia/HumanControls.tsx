@@ -1,7 +1,7 @@
 import type { Audit } from './gates'
 import { useState } from 'react'
 import { api, type JuryKey, type SelfTest } from '../../api'
-import { getPin, setPin as rememberPin } from '../../pin'
+import { usePin } from '../../pin'
 import { Icon } from './icons'
 import { usePoll } from '../../usePoll'
 
@@ -34,7 +34,7 @@ export function HumanControls({
   onWatch?: () => void // told when something worth watching on the model begins (audit, replay)
 }) {
   const { data: seal } = usePoll(api.mcpSeal, 5000)
-  const [pin, setPin] = useState(getPin)
+  const [pin, setPin] = usePin()
   const [message, setMessage] = useState<string | null>(null)
   const [jury, setJury] = useState<JuryKey | null>(null)
   const [copied, setCopied] = useState(false)
@@ -111,10 +111,7 @@ export function HumanControls({
             type="password"
             autoComplete="off"
             value={pin}
-            onInput={(e) => {
-              rememberPin((e.target as HTMLInputElement).value)
-              setPin(getPin())
-            }}
+            onInput={(e) => setPin((e.target as HTMLInputElement).value)}
           />
         </label>
       </header>
