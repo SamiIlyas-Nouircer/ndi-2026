@@ -29,6 +29,13 @@ make dev          # API :8080 (auto-reload) + Vite :5173 (proxy /api et /mcp)
 
 Doc interactive de l'API : http://localhost:8080/docs
 
+### Déployer (gratuit) : Render + Cloudflare Pages
+
+- **API sur Render** : *New → Blueprint* sur ce dépôt ; `render.yaml` construit le `Dockerfile`
+  racine (plan free, branche `main`) et demande les secrets (`NAMIB_*`, `OPENWEATHER_API_KEY`).
+  `NAMIB_MCP_ALLOWED_ORIGINS` = l'URL Pages. Le service s'endort après 15 min sans visite
+  (~30 s de réveil, état en mémoire remis à zéro) : l'ouvrir une minute avant la démo.
+
 ### Fonds de carte
 
 Le sélecteur de la carte propose le satellite local, les pistes, Google Satellite et **Relief 3D**. Pour activer les deux fonds Google dans l'application, définir `VITE_GOOGLE_MAPS_API_KEY` dans `frontend/.env.local`, puis redémarrer Vite ou reconstruire le frontend. Utiliser une clé Maps JavaScript API autorisée pour l'origine réellement utilisée. Le lien **Earth ↗** ouvre Google Earth dans un nouvel onglet. Les fonds locaux restent utilisables lorsque Google est indisponible.
