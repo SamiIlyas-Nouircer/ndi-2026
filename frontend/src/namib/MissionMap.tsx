@@ -44,6 +44,7 @@ export type MissionMapProps = {
   patrolRadius?: number
   destinationError: boolean
   discovered?: ScoutHazardId[]
+  scoutTrail?: Coordinate[]
   onHazards?: () => void
   onPickDestination?: () => void
   onDestination: (position: Coordinate) => void
@@ -52,7 +53,7 @@ export type MissionMapProps = {
   onGuide?: () => void
 }
 
-type RouteLayers = Record<'remaining' | 'remainingCasing' | 'traveled' | 'alternate' | 'alternateCasing', Polyline>
+type RouteLayers = Record<'remaining' | 'remainingCasing' | 'traveled' | 'alternate' | 'alternateCasing' | 'scanned', Polyline>
 
 function prefersReducedMotion() {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -106,6 +107,7 @@ export function MissionMap(props: MissionMapProps) {
       traveled: polyline([], { color: '#28533c', weight: 5, opacity: 0.9, interactive: false }).addTo(instance),
       remainingCasing: polyline([], { color: '#fffdf3', weight: 9, opacity: 0.96, interactive: false }).addTo(instance),
       remaining: polyline([], { color: '#145ee8', weight: 5.5, interactive: false }).addTo(instance),
+      scanned: polyline([], { color: '#56e0b1', weight: 4, dashArray: '4 7', interactive: false }).addTo(instance),
     }
     marker(camp, { icon: placeIcon('Sesriem Campsite', 'camp'), interactive: false, keyboard: false, zIndexOffset: -200 }).addTo(instance)
     marker(canyon, { icon: placeIcon('Sesriem Canyon', 'destination'), interactive: false, keyboard: false }).addTo(instance)
@@ -276,7 +278,8 @@ export function MissionMap(props: MissionMapProps) {
     paths.traveled.setLatLngs(traveled)
     paths.alternateCasing.setLatLngs(alternate)
     paths.alternate.setLatLngs(alternate)
-  }, [props.route, props.elapsed, props.alternateVisible, props.comparisonTrack])
+    paths.scanned.setLatLngs(props.scoutTrail ?? [])
+  }, [props.route, props.elapsed, props.alternateVisible, props.comparisonTrack, props.scoutTrail])
 
   useEffect(() => {
     const instance = leaflet.current
@@ -448,6 +451,7 @@ export function MissionMap(props: MissionMapProps) {
         </button>
       )}
       <div className="namib-map-legend" aria-label="Route legend">
+        {props.scoutTrail && props.scoutTrail.length > 1 && <span><i className="namib-line-sample is-scanned" />Scanné par CH2019</span>}
         {props.elapsed > 0 && <span><i className="namib-line-sample is-traveled" />Traveled</span>}
         {props.elapsed < timing.arrival && <span><i className="namib-line-sample" />Remaining</span>}
         {(props.alternateVisible || props.comparisonTrack) && <span><i className={`namib-line-sample ${googleMode === 'relief' && remoteVisible ? 'is-relief-alternate' : 'is-dashed'}`} />Alternate</span>}

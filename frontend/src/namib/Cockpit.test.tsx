@@ -366,3 +366,16 @@ it('keeps the explorer position when changing destination during a paused walk',
   act(() => { vi.advanceTimersByTime(timing.tick * 2) })
   expect(explorer.getLatLng().equals(position)).toBe(false)
 })
+
+it('scans the remaining route and shows mapped coverage without moving the explorer', () => {
+  render(<Cockpit />)
+  click('CH2019, Camera scout, 74 percent battery')
+  click('Scanner le trajet restant')
+  const coverage = screen.getByRole<HTMLProgressElement>('progressbar', { name: 'Couverture du scan' })
+  expect(coverage.value).toBe(0)
+  act(() => { vi.advanceTimersByTime(15_000) })
+  expect(screen.getByText('Scanné par CH2019')).toBeTruthy()
+  expect(coverage.value).toBeGreaterThan(0)
+  click('Back to mission')
+  expect(screen.getByRole('button', { name: 'Start mission' })).toBeTruthy()
+})

@@ -7,10 +7,10 @@ import type { GuideId } from './fieldGuideData'
 import { Icon } from './Icon'
 import { MissionMap } from './MissionMap'
 import { MissionHealthPanel } from './MissionHealthPanel'
-import { actorPositions, destinations, makeTrack, observation, routes, timing, type ActorId, type Coordinate, type Destination, type RouteId } from './mission'
+import { actorPositions, destinations, makeTrack, observation, routeProgress, routes, timing, type ActorId, type Coordinate, type Destination, type RouteId } from './mission'
 import { missionEventTitle } from './missionEvents'
 import { planDestination } from './routePlanner'
-import { distanceMeters, roverMoving, roverPosition, waypointOrder, type RoverOrder } from './roverMotion'
+import { distanceMeters, roverMoving, roverPosition, scanCoverage, scanOrder, waypointOrder, type RoverOrder } from './roverMotion'
 import { scoutHazards, type ScoutHazardId } from './scoutHazards'
 import './cockpit.css'
 
@@ -55,6 +55,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const [roverDraft, setRoverDraft] = useState<RoverDraft | null>(null)
   const [patrolRadius, setPatrolRadius] = useState(100)
   const [orders, setOrders] = useState<Partial<Record<RoverId, RoverOrder>>>({})
+  const [automaticScout, setAutomaticScout] = useState(false)
   const [discovered, setDiscovered] = useState<ScoutHazardId[]>([])
   const [now, setNow] = useState(Date.now)
   const [checked, setChecked] = useState([false, false, false])
@@ -103,6 +104,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const explorerPosition = useRef(positions.explorer)
   const [explorerLat, explorerLng] = positions.explorer
   const scoutOrder = orders.CH2019
+  const scan = !demo && scoutOrder?.kind === 'scan' ? scanCoverage(scoutOrder, now) : null
   const roverTarget = roverDraft?.kind === 'waypoint' ? roverDraft.target : activeOrder?.kind === 'waypoint' ? activeOrder.target : undefined
   const radius = roverDraft?.kind === 'patrol' ? patrolRadius : activeOrder?.kind === 'patrol' ? activeOrder.radius : undefined
   const picker = demo || view !== 'field' ? null
@@ -144,6 +146,11 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
       setNow(time)
       if (!scoutOrder || scoutOrder.kind === 'stopped') return
       const scout = roverPosition(scoutOrder, explorerPosition.current, time)
+      if (scoutOrder.kind === 'scan' && distanceMeters(scout, observation.position) <= 180) {
+        setReplay((state) => state.reported ? state : {
+          ...state, playing: false, reported: true, panel: state.playing ? 'incident' : state.panel,
+        })
+      }
       const nearby = scoutHazards.filter((hazard) => distanceMeters(scout, hazard.position) <= 180)
       if (!nearby.length) return
       setDiscovered((previous) => {
@@ -217,6 +224,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   }
 
   function playOrPause() {
+    if (!started && automaticScout) scanAhead()
     setReplay((state) => ({ ...state, playing: !state.playing }))
   }
 
@@ -227,6 +235,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
     setPicking(false)
     setChecked([false, false, false])
     setOrders({})
+    setAutomaticScout(false)
     setDiscovered([])
   }
 
@@ -252,10 +261,19 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
     if (started) {
       setRerouted(true)
       setReplay((state) => ({ ...state, elapsed: 0 }))
+      if (automaticScout) scanAhead(result.options[0].track.points)
     } else {
       setChecked((current) => [current[0], current[1], false])
     }
     showOnPhone('namib-controls')
+  }
+
+  function scanAhead(points = routeProgress(missionTrack, elapsed).remaining) {
+    const at = Date.now()
+    const order = scanOrder(positions.CH2019, points, at)
+    if (!order) return
+    setNow(at)
+    setOrders((current) => ({ ...current, CH2019: order }))
   }
 
   function dispatchRover(id: RoverId, draft: RoverDraft) {
@@ -265,6 +283,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
       ? { kind: 'patrol', from, radius: patrolRadius, started: startedAt }
       : draft.target ? waypointOrder(from, draft.target, startedAt) : { kind: 'stopped', position: from }
     setNow(startedAt)
+    if (id === 'CH2019') setAutomaticScout(false)
     setOrders((current) => ({ ...current, [id]: order }))
     setRoverDraft(null)
   }
@@ -304,7 +323,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
           selectedActor={panel === 'explorer' || panel === 'CH2019' || panel === 'QrX16' ? panel : null}
           comparisonTrack={comparisonTrack}
           destinationPin={planned?.position} picker={picker} roverTarget={roverTarget} patrolRadius={radius}
-          discovered={discovered} onHazards={() => openFieldDetails('hazards')}
+          discovered={discovered} scoutTrail={scan?.traveled} onHazards={() => openFieldDetails('hazards')}
           onPickDestination={!demo && panel === 'mission' && view === 'field' ? toggleDestinationPicker : undefined}
           onDestination={selectMapPoint} destinationError={pickError}
           onActor={openFieldDetails} onObservation={() => openFieldDetails('incident')} onGuide={() => setGuide('index')} />
@@ -593,8 +612,26 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
               </p>}
               {!demo && view === 'field' && <fieldset className="namib-robot-commands" lang="fr">
                 <legend>Commandes simulées</legend>
+                {selectedRobot.id === 'CH2019' && <>
+                  <label className="namib-free-choice">
+                    <input type="checkbox" checked={automaticScout} onChange={(event) => {
+                      setAutomaticScout(event.currentTarget.checked)
+                      if (event.currentTarget.checked && started) scanAhead()
+                      else if (activeOrder?.kind === 'scan') {
+                        setOrders((current) => ({ ...current, CH2019: { kind: 'stopped', position: positions.CH2019 } }))
+                      }
+                    }} />
+                    Scanner automatiquement le trajet
+                  </label>
+                  <button type="button" className="namib-secondary" disabled={arrived} onClick={() => scanAhead()}>Scanner le trajet restant</button>
+                  {scan && <label className="namib-location">
+                    Couverture simulée <progress aria-label="Couverture du scan" value={Math.round(scan.progress * 100)} max={100} />
+                  </label>}
+                </>}
                 {activeOrder && <p role="status" className="namib-location">{
-                  activeOrder.kind === 'stopped' ? 'À l’arrêt' : activeOrder.kind === 'patrol' ? 'En ronde' : roverMoving(activeOrder, now) ? 'En route' : 'Point atteint'
+                  activeOrder.kind === 'stopped' ? 'À l’arrêt' : activeOrder.kind === 'patrol' ? 'En ronde'
+                    : activeOrder.kind === 'scan' ? roverMoving(activeOrder, now) ? 'Scan en cours' : 'Scan terminé'
+                      : roverMoving(activeOrder, now) ? 'En route' : 'Point atteint'
                 }</p>}
                 <div className="namib-robot-actions">
                   <button type="button" className="namib-secondary" onClick={() => {
@@ -607,6 +644,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                   <button type="button" className="namib-secondary" onClick={() => setRoverDraft({ kind: 'patrol' })}>Ronde autour de moi</button>
                   <button type="button" className="namib-secondary" onClick={() => {
                     const id = selectedRobot.id
+                    if (id === 'CH2019') setAutomaticScout(false)
                     setOrders((current) => ({ ...current, [id]: { kind: 'stopped', position: positions[id] } }))
                     setRoverDraft(null)
                   }}>Arrêter le robot</button>

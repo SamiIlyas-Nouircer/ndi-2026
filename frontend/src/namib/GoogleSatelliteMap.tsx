@@ -18,6 +18,7 @@ type Overlays = {
   traveled: google.maps.Polyline
   remaining: google.maps.Polyline
   alternate: google.maps.Polyline
+  scanned: google.maps.Polyline
   tracks: google.maps.Polyline[]
   actors: Map<ActorId, google.maps.marker.AdvancedMarkerElement>
   destination: google.maps.marker.AdvancedMarkerElement
@@ -110,6 +111,10 @@ export const GoogleSatelliteMap = forwardRef<GoogleMapControls, Props>(function 
           map, path: route.points.map(latLng), visible: false, clickable: false, strokeOpacity: 0, zIndex: -1,
           icons: [{ icon: { path: 'M 0,-1 0,1', strokeColor: '#fffdf3', strokeOpacity: 0.85, scale: 2 }, repeat: '11px' }],
         })),
+        scanned: new google.maps.Polyline({
+          map, strokeOpacity: 0, clickable: false,
+          icons: [{ icon: { path: 'M 0,-1 0,1', strokeColor: '#56e0b1', strokeOpacity: 1, scale: 3 }, repeat: '12px' }],
+        }),
         actors: new Map(actors.map((id) => {
           const content = document.createElement('span')
           content.className = 'namib-google-actor'
@@ -150,8 +155,8 @@ export const GoogleSatelliteMap = forwardRef<GoogleMapControls, Props>(function 
       const map = mapRef.current
       const items = overlays.current
       if (items) {
-        const { traveled, remaining, alternate, tracks, patrol, actors, destination, roverTarget, scout, hazards } = items
-        for (const layer of [traveled, remaining, alternate, patrol, ...tracks]) layer.setMap(null)
+        const { traveled, remaining, alternate, scanned, tracks, patrol, actors, destination, roverTarget, scout, hazards } = items
+        for (const layer of [traveled, remaining, alternate, scanned, patrol, ...tracks]) layer.setMap(null)
         for (const pin of [...actors.values(), destination, roverTarget, scout, ...hazards]) pin.map = null
       }
       if (map) google.maps.event.clearInstanceListeners(map)
@@ -170,6 +175,7 @@ export const GoogleSatelliteMap = forwardRef<GoogleMapControls, Props>(function 
     items.traveled.setPath(traveled.map(latLng))
     items.remaining.setPath(remaining.map(latLng))
     items.alternate.setPath(alternate.map(latLng))
+    items.scanned.setPath((props.scoutTrail ?? []).map(latLng))
     for (const track of items.tracks) track.setVisible(props.picker === 'track')
     for (const [id, marker] of items.actors) {
       marker.position = latLng(props.positions[id])

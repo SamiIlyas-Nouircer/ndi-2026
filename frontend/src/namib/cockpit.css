@@ -386,3 +386,5 @@
   .namib-map-tools .namib-map-tool-toggle { display: grid; }
   .namib-map-secondary-tools:not(.is-open) { display: none; }
 }
+
+.namib-line-sample.is-scanned { background: repeating-linear-gradient(90deg, #167858 0 5px, transparent 5px 8px); }
