@@ -280,4 +280,5 @@ def live_audit(request: Request, now: Now) -> dict:
     at = now()
     sim = request.app.state.sim
     forecast = sim.forecast(at, detective_audit.FORECAST_HOURS)
-    return detective_audit.audit(sim.snapshot(at), forecast, _equipment(request).values(), at)
+    mission = request.app.state.mission.view()
+    return detective_audit.audit(sim.snapshot(at), forecast, _equipment(request).values(), at, mission)

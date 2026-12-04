@@ -79,8 +79,8 @@ class DecisionJournal:
         Replaying the same key with the same decision returns the stored one (no new row);
         reusing the key for another decision raises IdempotencyConflict.
         """
-        with self._lock:
-            db = self._conn()
+        with self._lock, self._conn() as db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT content FROM detective_decisions WHERE idempotency_key = ?", (idempotency_key,)
             ).fetchone()

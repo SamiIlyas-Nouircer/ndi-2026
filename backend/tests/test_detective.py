@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import timedelta
 
@@ -202,6 +203,24 @@ def test_decisions_survive_a_restart(tmp_path):
     second.close()  # closing twice is harmless
 
 
+def test_concurrent_journal_connections_share_one_chain(tmp_path):
+    path = str(tmp_path / "detective.sqlite3")
+
+    def append(index):
+        journal = DecisionJournal(path)
+        try:
+            return journal.append(f"cle-concurrent-{index % 8}", {"id": str(index), "request": {"slot": index % 8}})
+        finally:
+            journal.close()
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(append, range(16)))
+    assert sum(replayed for _, replayed in results) == 8
+    journal = DecisionJournal(path)
+    assert journal.verify() == {"valid": True, "count": 8, "broken_at": None, "reason": None}
+    journal.close()
+
+
 def test_entrypoint_uses_detective_db(monkeypatch, tmp_path):
     from app import __main__ as entry
 
@@ -233,6 +252,25 @@ def test_live_audit_of_the_simulator_is_clean_and_shows_its_evidence(client, clo
     assert body["anomalies"] == 0
     assert len(body["results"]) == 12
     assert all(r["observed"] for r in body["results"])  # "ok" always shows what was checked
+
+
+def test_live_audit_reads_the_same_sesriem_run_as_the_map(client, app, clock):
+    run = client.post("/api/mission/start").json()
+
+    def audit_entry():
+        audit = client.get("/api/detective/audit").json()
+        return next(result for result in audit["results"] if result["rule_id"] == "DD-MSN-01")
+
+    fresh = audit_entry()
+    assert run["run_id"] in fresh["field"]
+    assert fresh["status"] == "ok"
+    clock.now += timedelta(seconds=21)
+    app.state.mission.advance(clock())
+    current = client.get("/api/mission").json()["devices"]["QrX16"]
+    stale = audit_entry()
+    assert stale["status"] == "anomalie"
+    assert stale["targets"] == ["QrX16"]
+    assert f"QrX16 : {current['age_seconds']} s · liaison perdue" in stale["observed"]
 
 
 def snap(clock):

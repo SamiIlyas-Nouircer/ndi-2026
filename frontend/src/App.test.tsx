@@ -95,6 +95,28 @@ describe('<App />', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Cockpit' })).toBeTruthy()
   })
 
+  it('opens Data Detective from the expedition map menu', async () => {
+    location.hash = '#/map'
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Sesriem Canyon' })).toBeTruthy()
+    const detective = screen.getByText('Data Detective', { selector: 'a' })
+    expect(detective.getAttribute('href')).toBe('#/detective')
+    await act(async () => {
+      location.hash = detective.getAttribute('href')!
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(await screen.findByRole('heading', { name: 'Data Detective' })).toBeTruthy()
+  })
+
+  it('keeps the Sesriem audit focused on the shared run', async () => {
+    const requests = serveApi({ 'GET /api/alerts': () => ({ body: [] }) })
+    location.hash = '#/detective/sesriem'
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Data Detective' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Scanner : Radio satellite' })).toBeTruthy()
+    expect(requests.mock.calls.some(([path]) => String(path).startsWith('/api/alerts'))).toBe(false)
+  })
+
   it.each([
     ['#/checklist', 'Check-list'],
     ['#/vigilance', 'Vigilance'],

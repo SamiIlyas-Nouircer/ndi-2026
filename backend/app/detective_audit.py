@@ -15,6 +15,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.checklist import Equipment
+from app.mission_telemetry import MissionView, Source
 from app.simulator import CAMP, HELIPAD, ForecastHour, Snapshot
 
 AnomalyType = Literal["doublon", "manquant", "incoherent"]
@@ -261,8 +262,42 @@ def audit_equipment(items: Iterable[Equipment]) -> list[AuditResult]:
     ]
 
 
-def audit(snapshot: Snapshot, forecast: list[ForecastHour], equipment: Iterable[Equipment], at: datetime) -> dict:
+def audit_mission(mission: MissionView) -> AuditResult:
+    labels: dict[Source, str] = {"CH2019": "CH2019", "QrX16": "QrX16", "wearable": "Bracelet"}
+    observed = []
+    targets = []
+    for source, label in labels.items():
+        device = mission.devices.get(source)
+        if device is None:
+            observed.append(f"{label} : aucun paquet")
+            targets.append(source)
+            continue
+        status = "liaison perdue" if device.stale else "liaison active"
+        observed.append(f"{label} : {device.age_seconds} s · {status}")
+        if device.stale:
+            targets.append(source)
+    return _result(
+        "DD-MSN-01",
+        "robots",
+        "manquant",
+        f"Mission Sesriem simulée · {mission.run_id}",
+        bad=bool(targets),
+        expected="Paquets récents pour CH2019, QrX16 et le bracelet",
+        observed=" | ".join(observed),
+        targets=targets,
+    )
+
+
+def audit(
+    snapshot: Snapshot,
+    forecast: list[ForecastHour],
+    equipment: Iterable[Equipment],
+    at: datetime,
+    mission: MissionView | None = None,
+) -> dict:
     results = [*audit_snapshot(snapshot), *audit_forecast(forecast), *audit_equipment(equipment)]
+    if mission is not None:
+        results.append(audit_mission(mission))
     return {
         "read_at": at.isoformat(),
         "results": [r.model_dump() for r in results],

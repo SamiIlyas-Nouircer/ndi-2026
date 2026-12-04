@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DetectiveAnalysis, DetectiveAudit, DetectiveDecision, SortieCheck } from '../api'
 import { serveApi } from '../test/fixtures'
@@ -110,6 +110,18 @@ describe('<Detective />', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retirer le scan 2' }))
     expect(screen.queryByText('1 anomalie(s) dans les scans')).toBeNull()
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('discards a slow analysis after its outing settings change', async () => {
+    const request = serveApi()
+    await scanRadioTwice()
+    let resolveAnalysis!: (response: Response) => void
+    request.mockImplementationOnce(() => new Promise((resolve) => { resolveAnalysis = resolve }))
+    fireEvent.click(screen.getByRole('button', { name: 'Analyser les scans' }))
+    fireEvent.change(screen.getByLabelText('Eau emportée (litres)'), { target: { value: '5' } })
+    await act(async () => { resolveAnalysis(new Response(JSON.stringify(analysis))) })
+    expect(screen.queryByText('Votre décision')).toBeNull()
+    expect(screen.queryByText('1 anomalie(s) dans les scans')).toBeNull()
   })
 
   it('a clean pack says so, without claiming the pack is complete', async () => {

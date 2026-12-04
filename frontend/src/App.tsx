@@ -34,12 +34,13 @@ const ROUTES = {
 } as const
 type Route = keyof typeof ROUTES
 
-type RouteState = { route: Route; incidentId?: string; incidentError?: string; healthView?: boolean }
+type RouteState = { route: Route; incidentId?: string; incidentError?: string; healthView?: boolean; missionAudit?: boolean }
 
 function useRoute(): RouteState {
   const read = (): RouteState => {
     const r = location.hash.replace(/^#\/?/, '')
     if (r === 'map/sante') return { route: 'map', healthView: true }
+    if (r === 'detective/sesriem') return { route: 'detective', missionAudit: true }
     const segments = r.split('/')
     if (segments[0] === 'incidents') {
       const rawId = segments.length === 1 ? '' : segments[1]
@@ -157,7 +158,7 @@ export default function App() {
           ))}
         </nav>
       </header>
-      {route.route !== 'hq' && <AlertBanner />}
+      {route.route !== 'hq' && !route.missionAudit && <AlertBanner />}
       {route.route !== 'ia' && <McpProposals variant="banner" />}
       <main id="main" key={route.route} className="enter">
         <Suspense fallback={<p aria-busy="true">Chargement…</p>}>

@@ -45,6 +45,7 @@ export function Detective() {
   const [form, setForm] = useState<Outing>({ duration_h: 12, mode: 'pied', water_l: 9 })
   const [scans, setScans] = useState<ReadTag[]>([])
   const counter = useRef(0)
+  const analysisRevision = useRef(0)
   const [analysis, setAnalysis] = useState<DetectiveAnalysis | null>(null)
   const [error, setError] = useState('')
 
@@ -55,24 +56,37 @@ export function Detective() {
       .catch((e: Error) => setError(e.message))
   }, [])
 
+  function invalidateAnalysis() {
+    analysisRevision.current += 1
+    setAnalysis(null)
+  }
+
+  function changeSetting<K extends keyof Outing>(field: K, value: Outing[K]) {
+    setForm((settings) => ({ ...settings, [field]: value }))
+    invalidateAnalysis()
+  }
+
   const scan = (id: string) => {
     counter.current += 1
     const n = counter.current
     setScans((s) => [...s, { n, id }])
-    setAnalysis(null) // the analysis no longer describes these scans
+    invalidateAnalysis()
   }
   const unscan = (n: number) => {
     setScans((s) => s.filter((t) => t.n !== n))
-    setAnalysis(null)
+    invalidateAnalysis()
   }
 
   async function onAnalyse(e: FormEvent) {
     e.preventDefault()
+    invalidateAnalysis()
+    const revision = analysisRevision.current
+    setError('')
     try {
-      setAnalysis(await api.detectiveAnalyse({ ...form, packed: scans.map((t) => t.id) }))
-      setError('')
+      const result = await api.detectiveAnalyse({ ...form, packed: scans.map((t) => t.id) })
+      if (analysisRevision.current === revision) setAnalysis(result)
     } catch (err) {
-      setError(explain(err))
+      if (analysisRevision.current === revision) setError(explain(err))
     }
   }
 
@@ -102,13 +116,13 @@ export function Detective() {
                 max={max}
                 step={0.5}
                 value={form[field]}
-                onChange={(e) => setForm({ ...form, [field]: Number(e.currentTarget.value) })}
+                onChange={(e) => changeSetting(field, Number(e.currentTarget.value))}
               />
             </label>
           ))}
           <label>
             Mode de sortie
-            <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.currentTarget.value as Outing['mode'] })}>
+            <select value={form.mode} onChange={(e) => changeSetting('mode', e.currentTarget.value as Outing['mode'])}>
               <option value="pied">À pied</option>
               <option value="robot">Avec QrX16</option>
             </select>

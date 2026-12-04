@@ -36,6 +36,7 @@ export function Checklist() {
   return (
     <section>
       <h1>Check-list</h1>
+      <p><a href="#/detective">Vérifier les scans du sac avec Data Detective</a></p>
       {error && (
         <p role="alert" className="error">
           {error}

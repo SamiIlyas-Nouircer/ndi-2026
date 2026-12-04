@@ -361,6 +361,7 @@ export function Cockpit({ backToCockpit = false, healthView = false }: { backToC
               setGuide('index')
             }}>Guide de terrain</button>
             <a href="#/hq">Star Command</a>
+            <a href={demo ? '#/detective/sesriem' : '#/detective'}>Data Detective</a>
           </details>
         </nav>
 
@@ -419,6 +420,7 @@ export function Cockpit({ backToCockpit = false, healthView = false }: { backToC
                   <div><strong>Mission partagée</strong><code>{demo.run_id.slice(0, 8)}</code></div>
                   <progress aria-label="Progression de la mission partagée" value={progress} max={100} />
                   <a href="#/hq">Ouvrir Star Command</a>
+                  <a href="#/detective/sesriem">Auditer la mission</a>
                   <button type="button" className="namib-secondary" onClick={() => openFieldDetails('explorer')}>Santé de l’explorateur</button>
                   <button type="button" className="namib-secondary" aria-pressed={soundEnabled} onClick={() => {
                     if (!soundEnabled) alarm('info')
