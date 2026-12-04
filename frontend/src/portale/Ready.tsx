@@ -1,4 +1,4 @@
-import { ASSET } from './assets'
+import { ASSET, BRAND } from './assets'
 import s from './Ready.module.css'
 import { Words } from './Words'
 
@@ -9,7 +9,7 @@ export function Ready({ card }: { card: string | null }) {
   return (
     <section className={s.ready} data-ready="screen" aria-label="Tout est prêt">
       <div className={s.wordmark} data-ready="wordmark">
-        <img src={`${ASSET}/wordmark.svg`} alt="" />
+        <img src={`${BRAND}/wordmark.svg`} alt="" />
       </div>
       <div className={s.cardBox} data-ready="card" aria-hidden="true">
         <div className={s.float} data-ready="float">

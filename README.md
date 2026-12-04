@@ -41,14 +41,16 @@ Doc interactive de l'API : http://localhost:8080/docs
 
 L'app ouvre le cockpit par défaut. L'intro « Portale » reste disponible via **Accueil**
 (`#/accueil`), avec un accès direct au cockpit même pendant le chargement :
-préchargeur blanc (grand logotype pâle, compteur jusqu'à 100 % calé sur les octets réellement
+préchargeur blanc (grand logotype NAMIB pâle, compteur jusqu'à 100 % calé sur les octets réellement
 téléchargés), la photo du désert grandit depuis le centre, la lumière de la carte de verre
 s'allume en vacillant, puis le titre « Seul dans le Namib / Jamais seul » apparaît mot à mot. Au
 défilement, l'écran reste épinglé : la caméra avance, la carte se tourne vers nous, son contour
 s'allume, elle se remplit de blanc et déborde de l'écran ; le second écran « Tout est prêt / avant
 de partir » apparaît avec la carte qui flotte et suit le pointeur. **Entrer dans le cockpit** mène
 à l'app. Animations GSAP + ScrollTrigger (seule dépendance ajoutée, `gsap` 3.15.1 épinglée, chargée
-uniquement sur cette page), police Geist, images hébergées par Uberdesigner. Avec
+uniquement sur cette page), police Geist, photo du désert hébergée par Uberdesigner ; logotype NAMIB, logos et carte
+flottante sont à nous (`frontend/public/portale`). Le badge date la nuit (3–4 décembre 2026) et la
+carte de verre porte les coordonnées de notre camp de Sesriem. Avec
 `prefers-reduced-motion`, pas de compteur ni de zoom : un simple fondu entre les deux écrans.
 
 Dans le reste de l'app : palette terracotta / sable / crépuscule / encre (contrastes AA vérifiés),

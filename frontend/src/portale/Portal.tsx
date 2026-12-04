@@ -1,5 +1,5 @@
 import { type MutableRefObject, useEffect, useRef } from 'react'
-import { ASSET } from './assets'
+import { ASSET, BRAND } from './assets'
 import s from './Portal.module.css'
 import { inOut, lerpQuad, type Quad, quadToMatrix3d, rectQuad, scaleQuad, segment as seg } from './quad'
 
@@ -28,7 +28,8 @@ const RIM_ON = [0.1, 0.4] as const
 const FILL_ON = [0.35, 0.62] as const
 
 const CARD_NAME = 'S. LÉVIN'
-const CARD_NUMBER = '24.7275 S 15.3424 E'
+// Our base camp at Sesriem, the start of every route in the cockpit.
+const CARD_NUMBER = '24.4857 S 15.8013 E'
 
 type Props = { state: MutableRefObject<PortalState>; photo: string | null; reduced: boolean }
 
@@ -102,7 +103,7 @@ export function Portal({ state, photo, reduced }: Props) {
         </div>
         <div ref={light} className={`${s.plane} ${s.light}`} aria-hidden="true">
           <div className={s.face}>
-            <img className={s.logo} src={`${ASSET}/card-logo.svg`} alt="" />
+            <img className={s.logo} src={`${BRAND}/card-logo.svg`} alt="" />
             <img className={s.chip} src={`${ASSET}/card-chip.svg`} alt="" />
             <span className={`t ${s.name}`}>{CARD_NAME}</span>
             <span className={`t ${s.number}`}>{CARD_NUMBER}</span>

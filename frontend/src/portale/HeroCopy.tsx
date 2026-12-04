@@ -11,7 +11,9 @@ export function HeroCopy() {
       <div className={s.column}>
         <p className={s.badge} data-intro="badge">
           <span className={s.square} aria-hidden="true" />
-          <span className={`t ${s.small}`}>Nuit de l'Info 2026 · Mission 121 jours</span>
+          <span className={`t ${s.small}`}>
+            Nuit de l'Info 2026 · 3–4 décembre · Équipe <bdi>Claude خليها على</bdi>
+          </span>
         </p>
         <h1 className={`t ${s.headline}`} aria-label={HERO_TITLE} data-intro="headline">
           {LINES.map((line) => (

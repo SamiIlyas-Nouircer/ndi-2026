@@ -152,7 +152,7 @@ describe('<Portale />', () => {
 
   it('keeps placeholder links from rewinding the page, but lets real routes through', async () => {
     render(<Portale />)
-    const logo = screen.getByRole('link', { name: 'Portale, accueil' })
+    const logo = screen.getByRole('link', { name: 'NAMIB, accueil' })
     expect(fireEvent.click(logo)).toBe(false) // default prevented
     const cockpit = screen.getAllByRole('link', { name: 'Entrer dans le cockpit' })
     expect(cockpit.map((a) => a.getAttribute('href'))).toEqual(['#/', '#/'])

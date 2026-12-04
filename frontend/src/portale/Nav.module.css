@@ -3,7 +3,7 @@
 
 .logo {
   position: absolute; left: var(--edge); top: calc(33 * var(--u)); width: calc(118 * var(--u)); height: calc(16 * var(--u));
-  background-color: currentColor; mask: url('https://assets.uberdesigner.ai/portale/logo.svg') no-repeat center / contain;
+  background-color: currentColor; mask: url('/portale/logo.svg') no-repeat center / contain;
 }
 
 .links {

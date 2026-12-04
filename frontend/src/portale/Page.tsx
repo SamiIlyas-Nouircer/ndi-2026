@@ -6,7 +6,7 @@ import { HeroCopy } from './HeroCopy'
 import { loadImages } from './loadImages'
 import { Nav } from './Nav'
 import s from './Page.module.css'
-import { ASSET } from './assets'
+import { ASSET, BRAND } from './assets'
 import { Portal, type PortalState } from './Portal'
 import { Preloader } from './Preloader'
 import { segment as seg } from './quad'
@@ -14,7 +14,7 @@ import { Ready } from './Ready'
 
 gsap.registerPlugin(ScrollTrigger)
 
-const PHOTOS = [`${ASSET}/desert.webp`, `${ASSET}/bank-card.webp`]
+const PHOTOS = [`${ASSET}/desert.webp`, `${BRAND}/card.svg`]
 const FONT_WEIGHTS = ['300', '400', '500']
 const FONT_TIMEOUT_MS = 1500
 const LOAD_SHARE = 90 // the counter never shows 100 before everything is ready
