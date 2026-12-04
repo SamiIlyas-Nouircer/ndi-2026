@@ -13,12 +13,21 @@ import type {
   McpActivity,
   McpInfo,
   IncidentView,
+  MissionEvent,
   Snapshot,
   SortieCheck,
   Task,
   VigilanceState,
 } from '../api'
 import { mockFetch } from './fetch'
+
+export const hydrationWarning: MissionEvent = {
+  id: 'sesriem-run:3', kind: 'hydration', source: 'wearable',
+  observed_at: '2026-12-03T14:26:14+02:00', received_at: '2026-12-03T14:26:15+02:00',
+  position: [-24.50105, 15.78797], explorer_position: [-24.50105, 15.78797],
+  measurement_pct: 55, severity: 'warning', incident_id: 'dehydration-1',
+  evidence_id: null, related_event_id: null, acknowledged_at: null, hq_acknowledged_at: null,
+}
 
 export const snapshot: Snapshot = {
   time: '2026-12-03T12:00:00Z',

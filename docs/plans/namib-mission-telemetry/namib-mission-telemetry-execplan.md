@@ -27,6 +27,10 @@ The separate critical fixture uses the same sampled health classification with a
 
 BodyGuard PR #26 is integrated from `develop`. Mission replay reuses its vitals assessment and zone calculation. The mission map and Santé routes share the same map mount. A tab remembers the run it joined by run ID, and a replacement run still requires explicit opt-in. Chromium at 390 px verified Back, Forward and reload, plus the guide photo, alert reading and observation time, a local draft carrying the exact warning ID, and keyboard focus restoration. The run was `fc140638d6ef4471a2497a85290b6410`, with hydration event `fc140638d6ef4471a2497a85290b6410:3`. The screenshot is `mockups/map-bodyhealth/telemetry/mobile-hydration-guide.png`. The guide uses the built-in image generator for the 79 KB WebP of an explorer checking a wrist device in the shade at Sesriem.
 
+The two-screen smoke exposed a global cockpit alert that could cover the replay journal. Star Command now mounts its ordinary alerts after confirming there is no shared replay. The repeated smoke proved shared run `91b1ae20fae24c50b956fb2df32337eb`, hydration event `91b1ae20fae24c50b956fb2df32337eb:3`, matching coordinates, and QG acknowledgement. Browser checks also verified a live Google relief run at 1280 px. Tilt changed from 58° to 70° and heading from 0° to 45°. Earlier intermittent loading left the local map visible.
+
+[Staging PR #45](https://github.com/ndi-2026-khaliha-ala-claude/ndi-2026/pull/45) targets `develop`. Before the QG follow-up, WSL lint and coverage runs passed 378 backend and 328 frontend tests, and WSL and native Windows production builds passed. Focused tests added for the QG overlay regression and the simulated SOS confirmation and retry. The PR review identified the QG regression from the live walkthrough. The optional second reviewer returned no review, so the team approval is still pending.
+
 ## What exists today
 
 | Surface | Current behavior and integration point |

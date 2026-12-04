@@ -155,7 +155,7 @@ export default function App() {
           ))}
         </nav>
       </header>
-      <AlertBanner />
+      {route.route !== 'hq' && <AlertBanner />}
       {route.route !== 'ia' && <McpProposals variant="banner" />}
       <main id="main" key={route.route} className="enter">
         <Suspense fallback={<p aria-busy="true">Chargement…</p>}>

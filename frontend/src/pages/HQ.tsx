@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import { api, type MissionView } from '../api'
+import { AlertBanner } from '../components/AlertBanner'
 import { missionEventTitle, missionPosition, missionTime } from '../namib/missionEvents'
 import { usePoll } from '../usePoll'
 
 const STATUS = { nominal: 'Nominal', attention: 'Attention', danger: 'Danger' } as const
+const loadMission = async () => ({ mission: await api.mission() })
 
 // QG « Star Command »: what the HQ watches remotely.
 export function HQ() {
   const { data: s, error } = usePoll(api.hq, 5000)
-  const { data: mission, error: missionError, refresh } = usePoll(api.mission, 1000)
-  if (mission) return <MissionHQ mission={mission} connectionError={missionError} refresh={refresh} />
+  const { data: replay, error: missionError, refresh } = usePoll(loadMission, 1000)
+  if (replay?.mission) return <MissionHQ mission={replay.mission} connectionError={missionError} refresh={refresh} />
   if (!s) return <p aria-busy="true">{error ?? 'Liaison avec le QG…'}</p>
   return (
     <section>
+      {(replay || missionError) && <AlertBanner />}
       <h1>QG Star Command</h1>
       <p className={`card verdict status-${s.status}`}>
         <span className="big">{STATUS[s.status]}</span>

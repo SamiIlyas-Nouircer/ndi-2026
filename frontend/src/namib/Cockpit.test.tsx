@@ -1,10 +1,12 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { Map as LeafletMap, Marker, latLng } from 'leaflet'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { IncidentView } from '../api'
 import { mockFetch } from '../test/fetch'
+import { hydrationWarning } from '../test/fixtures'
 import { Cockpit } from './Cockpit'
 import { FieldGuide } from './FieldGuide'
+import { MissionCriticalAlert } from './MissionCriticalAlert'
 import { actorPositions, canyon, timing } from './mission'
 import { scoutHazards } from './scoutHazards'
 
@@ -60,6 +62,36 @@ it('keeps the simulated reading and its event in a contextual guide draft', () =
   click('Petite coupure')
   expect(screen.queryByText('55 %', { exact: true })).toBeNull()
   expect(screen.queryByRole('textbox', { name: 'Brouillon local' })).toBeNull()
+})
+
+it('requires confirmation for a simulated SOS and keeps the alert available after a failure', async () => {
+  vi.useRealTimers()
+  let firstAttempt = true
+  const event = { ...hydrationWarning, measurement_pct: 35, severity: 'critical' } as const
+  const request = mockFetch((url) => {
+    expect(url).toBe('/api/mission/events/sesriem-run%3A3/sos')
+    if (firstAttempt) {
+      firstAttempt = false
+      return { status: 503 }
+    }
+    return { body: event }
+  })
+  const refresh = vi.fn(async () => {})
+  const acknowledge = vi.fn()
+  const props = { event, refresh, acknowledge }
+  const alert = render(<MissionCriticalAlert {...props} sent={false} />)
+  click('Préparer un SOS simulé')
+  expect(request).not.toHaveBeenCalled()
+  click('Revenir à l’alerte')
+  click('Préparer un SOS simulé')
+  click('Confirmer le SOS simulé')
+  expect((await screen.findByRole('alert')).textContent).toMatch(/SOS indisponible/)
+  click('Confirmer le SOS simulé')
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+  alert.rerender(<MissionCriticalAlert {...props} sent />)
+  expect(screen.getByRole('status').textContent).toMatch(/enregistré par Star Command/)
+  click('Acquitter et revenir à la carte')
+  expect(acknowledge).toHaveBeenCalledOnce()
 })
 
 const sharedIncident: IncidentView = {
