@@ -61,21 +61,36 @@ export function AlertBanner() {
 function CriticalScreen({ alert, onAck }: { alert: Alert; onAck: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const button = useRef<HTMLButtonElement>(null)
+
   useEffect(() => {
     const element = dialog.current
+    const previousFocus = document.activeElement
     element?.showModal()
-    return () => { if (element?.open) element.close() }
+    return () => {
+      if (element?.open) element.close()
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true })
+      }
+    }
   }, [])
+
   useEffect(() => button.current?.focus(), [alert.id])
+
   return (
-    <dialog ref={dialog} className="critical" role="alertdialog" aria-modal="true" aria-labelledby="critical-title"
-      onCancel={(event) => event.preventDefault()}>
+    <dialog
+      ref={dialog}
+      className="critical"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="critical-title"
+      onCancel={(event) => event.preventDefault()}
+    >
       <span className="critical-icon" aria-hidden="true">
         {ICON[alert.kind] ?? '⚠️'}
       </span>
       <p className="critical-kicker">Alerte critique · {alert.source}</p>
       <h2 id="critical-title">{alert.message}</h2>
-      <button ref={button} onClick={onAck}>
+      <button ref={button} type="button" onClick={onAck}>
         J'ai compris
       </button>
     </dialog>

@@ -1,9 +1,14 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { alert, serveApi } from '../test/fixtures'
 import { AlertBanner } from './AlertBanner'
+import { EscapeGame } from '../escape/EscapeGame'
+import { serveEscape } from '../test/escape'
+
+vi.mock('../bodyhealth/anatomy', () => ({ hasWebGL: () => false }))
 
 beforeEach(() => {
+  // jsdom does not implement the native dialog methods.
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', '') } },
     close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute('open') } },
@@ -12,6 +17,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -57,6 +63,39 @@ describe('<AlertBanner />', () => {
     expect(spy.mock.calls.some(([url, init]) => url === '/api/alerts/1/ack' && init?.method === 'POST')).toBe(true)
     expect(banner().getByText('Batterie QrX16')).toBeTruthy()
     expect(vibrate).toHaveBeenCalledTimes(1) // nothing new: no second ring
+  })
+
+  it('interrupts an active Escape game and restores the command input after acknowledgment', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const critical = alert(9, { kind: 'sandstorm', message: 'Tempête de sable' })
+    let active: typeof critical[] = []
+    serveEscape({
+      'GET /api/alerts': () => ({ body: active }),
+      'POST /api/alerts/9/ack': () => {
+        active = []
+        return { body: { ...critical, acknowledged: true } }
+      },
+    })
+    render(<><AlertBanner /><EscapeGame onClose={vi.fn()} onRecord={vi.fn()} /></>)
+    fireEvent.click(screen.getByRole('button', { name: /PRENDRE LE CONTRÔLE/ }))
+    const input = await screen.findByRole('textbox')
+    await waitFor(() => expect((input as HTMLInputElement).disabled).toBe(false))
+    input.focus()
+
+    active = [critical]
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+    const dialog = await screen.findByRole('alertdialog', { name: critical.message })
+    expect(dialog).toBeInstanceOf(HTMLDialogElement)
+    expect((dialog as HTMLDialogElement).open).toBe(true)
+    const ack = within(dialog).getByRole('button', { name: "J'ai compris" })
+    await waitFor(() => expect(document.activeElement).toBe(ack))
+    expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false)
+    expect((dialog as HTMLDialogElement).open).toBe(true)
+
+    fireEvent.click(ack)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(document.activeElement).toBe(input)
+    expect((input as HTMLInputElement).disabled).toBe(false)
   })
 
   it('rings softly for a warning, without taking the screen', async () => {

@@ -107,6 +107,10 @@ Socle commun :
 | POST | `/api/bodyhealth/sensor` · `/scenario` · `/reset` | bracelet relié ou non, scénarios de démo, retour aux capteurs |
 | POST | `/api/bodyhealth/incidents/{id}/ack` · `/resolve` | « Je vais bien » (stoppe l'escalade de 15 s) · résoudre |
 | GET/POST | `/api/bodyhealth/sos` · POST `/sos/{id}/ack` | journal SOS / SOS manuel vers le QG · acquitter |
+| POST | `/api/escape/games` | Cyber Escape : nouvelle partie d’entraînement (chrono serveur) |
+| GET | `/api/escape/games/{id}` · `/files/{nom}?source=` | état de la partie · fichiers des énigmes déverrouillés |
+| POST | `/api/escape/games/{id}/answer` · `/hint` · `/abandon` | réponse vérifiée côté serveur · indice (−15 s) · abandon |
+| GET | `/api/escape/record` | meilleur score |
 | GET | `/api/admin/logs`, `/api/admin/logs/stats` | explorateur de logs |
 | POST | `/api/debug/fail?kind=` | démo : `error`, `db`, `panic` |
 | POST | `/mcp` | serveur MCP |
@@ -119,6 +123,7 @@ Socle commun :
 | **curl-moi ça** | `curl <host>/` affiche le cockpit, les alertes et les prévisions en texte UTF-8 sur 80 colonnes. Aussi `/api/cockpit`, `/api/alerts`, `/api/hq/summary`. `?format=text` pour forcer. |
 | **Un café, deux sucres, trois erreurs dans les logs** | logs JSON (stdout + mémoire), `request_id` partout, composants métier (`alerts`, `checklist`, `vigilance`, `mcp`…), page `#/admin/logs`. |
 | **IA qu'à demander (MCP)** | 10 outils dont `find_safe_window` (créneau de sortie sûr), clés lecteur / opérateur, propositions validées par un clic humain sur le cockpit (aucun outil pour valider), mode jury, bouclier anti-injection, prompts et ressources, activité en direct sur la page `#/ia`. Guide et démo : [docs/MCP.md](docs/MCP.md). |
+| **Cyber Escape** | Page `#/escape` : le robot mule QrX16 est piraté, 5 énigmes dans une console (César, réseau, hameçonnage, secret dans le code source, binaire ASCII) pour le reconstruire en 3D avant le coup de chaleur. Réponses, chrono et score vérifiés par `app/escape.py`. Guide : [docs/CYBER_ESCAPE.md](docs/CYBER_ESCAPE.md). |
 
 Avant de commencer : [REGLES_EQUIPE.md](REGLES_EQUIPE.md) (règles de la nuit), puis
 [CONTRIBUTING.md](CONTRIBUTING.md) (comment coder et tester).

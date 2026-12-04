@@ -14,6 +14,7 @@ import { Vigilance } from './pages/Vigilance'
 const MapCockpit = lazy(() => import('./namib/Cockpit').then(({ Cockpit }) => ({ default: Cockpit })))
 const Portale = lazy(() => import('./portale/Portale').then(({ Portale }) => ({ default: Portale })))
 const BodyHealth = lazy(() => import('./bodyhealth/BodyHealth').then(({ BodyHealth }) => ({ default: BodyHealth })))
+const Escape = lazy(() => import('./escape/Escape').then(({ Escape }) => ({ default: Escape })))
 
 // Minimal hash router: no dependency, works with the SPA fallback of the backend.
 const ROUTES = {
@@ -24,6 +25,7 @@ const ROUTES = {
   vigilance: { label: 'Vigilance', page: Vigilance },
   bodyhealth: { label: 'bodyHealth', page: BodyHealth },
   hq: { label: 'QG', page: HQ },
+  escape: { label: 'Escape', page: Escape },
   ia: { label: 'IA', page: Assistant },
   'admin/logs': { label: 'Logs', page: Logs },
   incidents: { label: 'Incidents', page: Incident },
@@ -153,7 +155,9 @@ export default function App() {
       <AlertBanner />
       {route.route !== 'ia' && <McpProposals variant="banner" />}
       <main id="main" key={route.route} className="enter">
-        <Page />
+        <Suspense fallback={<p aria-busy="true">Chargement…</p>}>
+          <Page />
+        </Suspense>
       </main>
       <footer className="foot">
         Astuce : <code>curl {location.host}</code> affiche le cockpit en mode terminal.

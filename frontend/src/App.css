@@ -21,6 +21,8 @@ h1 { font-size: clamp(2.2rem, 7vw, 3.6rem); font-weight: 400; line-height: .98; 
 h2 { font-weight: 500; letter-spacing: -0.025em; }
 .foot { text-align: center; padding: 2rem; color: var(--muted); font-size: .9rem; }
 
+.action-link { color: var(--accent); display: inline-flex; align-items: center; min-height: 44px; }
+
 .muted { color: var(--muted); }
 .error { color: var(--err); }
 .card { border: 1px solid var(--border); border-radius: 24px; padding: 1.1rem 1.25rem; background: var(--card); transition: transform .4s var(--ease), box-shadow .4s var(--ease); }
@@ -118,7 +120,7 @@ fieldset { border: 1px solid var(--border); border-radius: 8px; display: grid; g
 .snippet pre { overflow-x: auto; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: .6rem; font-size: .8rem; }
 
 /* Critical alert: full screen, terracotta -> ink pulse, one huge icon, one action */
-.critical { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; place-content: center; justify-items: center; gap: 1rem; padding: 2rem 1.5rem; text-align: center; color: var(--white); background: var(--ink); }
+.critical { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; place-content: center; justify-items: center; gap: 1rem; padding: 2rem 1.5rem; text-align: center; color: var(--white); background: var(--ink); }
 .critical[open] { display: grid; }
 .critical::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(120% 90% at 50% 30%, var(--terracotta) 0%, var(--terracotta-deep) 45%, var(--ink) 100%); animation: critical-pulse 1.2s ease-in-out infinite alternate; }
 @keyframes critical-pulse { from { opacity: 1; } to { opacity: .45; } }

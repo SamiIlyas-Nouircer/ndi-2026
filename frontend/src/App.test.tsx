@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { incidentView, serveApi } from './test/fixtures'
@@ -73,11 +73,34 @@ describe('<App />', () => {
     expect(screen.getByRole('link', { name: 'Back to cockpit' }).getAttribute('href')).toBe('#/')
   })
 
+  it('opens Cyber Escape from the QrX16 card and returns to the cockpit', async () => {
+    location.hash = '#/'
+    render(<App />)
+    const challenge = await screen.findByRole('link', { name: 'Cyber Escape · Entraînement QrX16' })
+    expect(challenge.closest('li')?.textContent).toContain('QrX16')
+    await act(async () => {
+      location.hash = challenge.getAttribute('href')!
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cyber Escape' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Ouvrir la console/ }))
+    expect(screen.getByRole('dialog', { name: /Cyber Escape/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Fermer la console/ }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const cockpit = screen.getByRole('link', { name: /Retour au cockpit/ })
+    await act(async () => {
+      location.hash = cockpit.getAttribute('href')!
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Cockpit' })).toBeTruthy()
+  })
+
   it.each([
     ['#/checklist', 'Check-list'],
     ['#/vigilance', 'Vigilance'],
     ['#/bodyhealth', 'bodyHealth'],
     ['#/hq', 'QG Star Command'],
+    ['#/escape', 'Cyber Escape'],
     ['#/ia', 'Liaison IA'],
     ['#/admin/logs', "Journal d'erreurs"],
     ['#/accueil', 'Seul dans le Namib Jamais seul'],
