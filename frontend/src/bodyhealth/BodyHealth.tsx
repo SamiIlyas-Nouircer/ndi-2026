@@ -25,6 +25,7 @@ export function BodyHealth() {
   const { data, history, sosLog, emergencyHistory, streamWeather, error, streamMode, refresh } = useHealthStream()
   const { data: scenarios } = usePoll(api.bodyScenarios, 300_000)
   const weather = usePoll(api.bodyWeather, 15_000)
+  const currentWeather = streamMode === 'sse' ? streamWeather ?? weather.data : weather.data
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [leftTab, setLeftTab] = useState<'scenarios' | 'trends'>('scenarios')
@@ -124,7 +125,7 @@ export function BodyHealth() {
             }
             onOpenCustom={() => setCustomOpen(true)}
           />
-          <WeatherWidget weather={streamWeather ?? weather.data} error={weather.error} onRefresh={weather.refresh} />
+          <WeatherWidget weather={currentWeather} error={weather.error} onRefresh={weather.refresh} />
           <section className="bh-panel">
             <div className="bh-tabs" role="tablist" aria-label="Démo et tendances">
               <button
