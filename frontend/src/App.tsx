@@ -32,11 +32,12 @@ const ROUTES = {
 } as const
 type Route = keyof typeof ROUTES
 
-type RouteState = { route: Route; incidentId?: string; incidentError?: string }
+type RouteState = { route: Route; incidentId?: string; incidentError?: string; healthView?: boolean }
 
 function useRoute(): RouteState {
   const read = (): RouteState => {
     const r = location.hash.replace(/^#\/?/, '')
+    if (r === 'map/sante') return { route: 'map', healthView: true }
     const segments = r.split('/')
     if (segments[0] === 'incidents') {
       const rawId = segments.length === 1 ? '' : segments[1]
@@ -57,9 +58,11 @@ function useRoute(): RouteState {
   }
   const [route, setRoute] = useState<RouteState>(read)
   useEffect(() => {
-    const on = () => {
-      setRoute(read())
-      document.documentElement.scrollTop = 0 // leaving the long intro: start the page at its top
+    const on = (event: HashChangeEvent) => {
+      const next = read()
+      setRoute(next)
+      const previousMap = /#\/?map(?:\/sante)?$/.test(event.oldURL)
+      if (!previousMap || next.route !== 'map') document.documentElement.scrollTop = 0
     }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
@@ -88,7 +91,7 @@ export default function App() {
       <Suspense fallback={<main aria-busy="true">Chargement de la carte…</main>}>
         <PortalOut />
         <div key={route.route} className="enter">
-          <MapCockpit backToCockpit />
+          <MapCockpit backToCockpit healthView={route.healthView} />
         </div>
       </Suspense>
     )
@@ -152,7 +155,7 @@ export default function App() {
           ))}
         </nav>
       </header>
-      <AlertBanner />
+      {route.route !== 'hq' && <AlertBanner />}
       {route.route !== 'ia' && <McpProposals variant="banner" />}
       <main id="main" key={route.route} className="enter">
         <Suspense fallback={<p aria-busy="true">Chargement…</p>}>

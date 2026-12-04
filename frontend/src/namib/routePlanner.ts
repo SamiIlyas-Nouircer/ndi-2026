@@ -25,8 +25,8 @@ const edges = (Object.keys(routes) as RouteId[]).flatMap((id) => {
   })
 })
 
-function snap(point: Coordinate) {
-  return edges.map((edge) => {
+function snap(point: Coordinate, graph: Edge[]) {
+  return graph.map((edge) => {
     const dy = edge.to[0] - edge.from[0]
     const dx = (edge.to[1] - edge.from[1]) * longitudeScale
     const projection = ((point[0] - edge.from[0]) * dy + (point[1] - edge.from[1]) * longitudeScale * dx)
@@ -37,9 +37,17 @@ function snap(point: Coordinate) {
   }).sort((a, b) => a.offset - b.offset)[0]
 }
 
-function search(destination: Coordinate, graph: Edge[], profile: Profile) {
+function splitEdge(graph: Edge[], { edge, position, fraction }: ReturnType<typeof snap>) {
+  if (fraction === 0 || fraction === 1) return graph
+  return graph.filter((item) => item !== edge).concat(
+    { ...edge, to: position, minutes: edge.minutes * fraction },
+    { ...edge, from: position, minutes: edge.minutes * (1 - fraction) },
+  )
+}
+
+function search(origin: Coordinate, destination: Coordinate, graph: Edge[], profile: Profile) {
   const target = key(destination)
-  const pending = [{ point: camp, points: [camp], minutes: 0, meters: 0, exposedMeters: 0 }]
+  const pending = [{ point: origin, points: [origin], minutes: 0, meters: 0, exposedMeters: 0 }]
   const visited = new Set<string>()
 
   while (pending.length) {
@@ -69,28 +77,30 @@ function search(destination: Coordinate, graph: Edge[], profile: Profile) {
   return null
 }
 
-export function planDestination(point: Coordinate, freeExploration = false) {
+export function planDestination(point: Coordinate, freeExploration = false, origin: Coordinate = camp) {
   if (!point.every(Number.isFinite) || Math.abs(point[0]) >= 85) return null
   if (freeExploration) {
-    const meters = distanceMeters(camp, point)
+    const meters = distanceMeters(origin, point)
     if (meters < 10) return null
     return {
       position: point,
       offset: 0,
-      options: [{ profile: 'off-track' as const, track: makeTrack([camp, point]), minutes: meters * 60 / 3000, meters, exposedMeters: 0 }],
+      options: [{ profile: 'off-track' as const, track: makeTrack([origin, point]), minutes: meters * 60 / 3000, meters, exposedMeters: 0 }],
     }
   }
-  const { edge, position, offset, fraction } = snap(point)
-  if (offset > maxSnapMeters || distance(camp, position) < 10) return null
-  const graph = fraction > 0 && fraction < 1
-    ? edges.filter((item) => item !== edge).concat(
-      { ...edge, to: position, minutes: edge.minutes * fraction },
-      { ...edge, from: position, minutes: edge.minutes * (1 - fraction) },
-    )
-    : edges
-  const fastest = search(position, graph, 'fastest')
+  const departure = snap(origin, edges)
+  if (departure.offset > maxSnapMeters) return null
+  const fromGraph = splitEdge(edges, departure)
+  const arrival = snap(point, fromGraph)
+  const { position, offset } = arrival
+  if (offset > maxSnapMeters || distance(origin, position) < 10) return null
+  const split = splitEdge(fromGraph, arrival)
+  const graph = departure.offset === 0 ? split : [...split, {
+    from: origin, to: departure.position, minutes: departure.offset * 60 / 3000, exposed: false,
+  }]
+  const fastest = search(origin, position, graph, 'fastest')
   if (!fastest) return null
-  const lowerExposure = search(position, graph, 'lower-exposure')
+  const lowerExposure = search(origin, position, graph, 'lower-exposure')
   return {
     position,
     offset,
