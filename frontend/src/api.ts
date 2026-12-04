@@ -106,7 +106,7 @@ export type MissionPosition = [number, number]
 export type MissionSource = 'CH2019' | 'QrX16' | 'wearable'
 export type MissionEvent = {
   id: string
-  kind: 'wildlife' | 'duplicate' | 'link_lost' | 'link_restored' | 'hydration' | 'hydration_recovered'
+  kind: 'wildlife' | 'duplicate' | 'link_lost' | 'link_restored' | 'hydration' | 'hydration_recovered' | 'sos'
   source: MissionSource
   observed_at: string
   received_at: string
@@ -114,6 +114,9 @@ export type MissionEvent = {
   explorer_position: MissionPosition | null
   evidence_id: string | null
   measurement_pct: number | null
+  severity: 'warning' | 'critical' | null
+  incident_id: string | null
+  related_event_id: string | null
   acknowledged_at: string | null
   hq_acknowledged_at: string | null
 }
@@ -128,6 +131,7 @@ type MissionWearableReading = { heart_rate_bpm: number; body_temp_c: number; hyd
 export type MissionView = {
   run_id: string
   mode: 'simulation'
+  scenario: 'standard' | 'critical'
   status: 'running' | 'paused' | 'complete'
   elapsed_seconds: number
   duration_seconds: number
@@ -431,11 +435,12 @@ export const api = {
 
   hq: () => req<HQSummary>('/api/hq/summary'),
   mission: () => req<MissionView | null>('/api/mission', { cache: 'no-store' }),
-  startMission: () => post<MissionView>('/api/mission/start'),
+  startMission: (scenario: MissionView['scenario'] = 'standard') => post<MissionView>(`/api/mission/start?scenario=${scenario}`),
   pauseMission: (paused: boolean) => post<MissionView>(`/api/mission/pause?paused=${paused}`),
   resetMission: () => req<null>('/api/mission', { method: 'DELETE' }),
   acknowledgeMissionEvent: (id: string) => post<MissionEvent>(`/api/mission/events/${encodeURIComponent(id)}/ack`),
   acknowledgeMissionHQ: (id: string) => post<MissionEvent>(`/api/mission/events/${encodeURIComponent(id)}/ack-hq`),
+  sendMissionSOS: (id: string) => post<MissionEvent>(`/api/mission/events/${encodeURIComponent(id)}/sos`),
   escapeRecord: () => req<EscapeRecord | null>('/api/escape/record'),
   escapeStart: () => post<EscapeGame>('/api/escape/games'),
   escapeGame: (id: string, signal?: AbortSignal) =>

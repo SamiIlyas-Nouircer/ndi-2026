@@ -6,6 +6,7 @@ import { FieldGuide } from './FieldGuide'
 import type { GuideId } from './fieldGuideData'
 import { Icon } from './Icon'
 import { MissionMap } from './MissionMap'
+import { MissionCriticalAlert } from './MissionCriticalAlert'
 import { MissionHealthPanel } from './MissionHealthPanel'
 import { actorPositions, destinations, makeTrack, observation, routeProgress, routes, timing, type ActorId, type Coordinate, type Destination, type RouteId } from './mission'
 import { missionEventTitle } from './missionEvents'
@@ -119,7 +120,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
     if (!soundEnabled || !warning || soundedEvent.current === warning.id) return
     soundedEvent.current = warning.id
     sessionStorage.setItem('namib-mission-sounded', warning.id)
-    alarm('warning')
+    alarm(warning.severity ?? 'warning')
   }, [soundEnabled, warning])
 
   useEffect(() => {
@@ -373,7 +374,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
             <span>{sheetOpen ? 'Réduire' : 'Mission'}</span>
           </button>
           <div className="namib-sheet-details" id="namib-sheet-details">
-          {warning && <div className="namib-mission-warning" lang="fr">
+          {warning && warning.severity !== 'critical' && <div className="namib-mission-warning" lang="fr">
             <p role="alert"><strong>{missionEventTitle(warning)}</strong> · Bracelet · {warning.measurement_pct} %</p>
             <div>
               <button type="button" className="namib-secondary" onClick={() => openPanel('explorer')}>Voir Santé</button>
@@ -524,6 +525,12 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                 <button className="namib-secondary" type="button" disabled={sharedBusy || picking}
                   onClick={() => void changeDemo(api.startMission, true)} lang="fr">
                   {observedMission ? 'Rejoindre la démo partagée' : 'Démarrer la démo partagée'}
+                </button>
+              )}
+              {!demo && !observedMission && view === 'field' && !started && (
+                <button className="namib-secondary" type="button" disabled={sharedBusy || picking}
+                  onClick={() => void changeDemo(() => api.startMission('critical'), true)} lang="fr">
+                  Démarrer la démo critique
                 </button>
               )}
               {(operationError || (sharedEnabled && missionError)) && <p role="status" lang="fr">Liaison indisponible · dernier état conservé.</p>}
@@ -689,6 +696,9 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
         </section>
         <div className="namib-live" role="status">{reported ? 'CH2019 reported a possible snake. The sighting is unconfirmed.' : ''}</div>
       </main>
+      {warning?.severity === 'critical' && <MissionCriticalAlert key={warning.id} event={warning}
+        sent={!!demo?.events.some((event) => event.kind === 'sos' && event.related_event_id === warning.id)}
+        acknowledge={() => void acknowledgeWarning(warning.id)} refresh={refreshMission} />}
       {guide && <FieldGuide initialArticle={guide === 'index' ? undefined : guide} position={positions.explorer}
         onClose={() => setGuide(null)} />}
     </div>

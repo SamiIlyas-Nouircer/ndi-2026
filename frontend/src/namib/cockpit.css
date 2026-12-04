@@ -388,3 +388,12 @@
 }
 
 .namib-line-sample.is-scanned { background: repeating-linear-gradient(90deg, #167858 0 5px, transparent 5px 8px); }
+
+.namib-critical-mission {
+  margin: auto; width: min(440px, calc(100% - 28px)); padding: 20px;
+  border: 2px solid #a43224; border-radius: 15px;
+  color: #3b211b; background: #fff8ee;
+}
+.namib-critical-mission::backdrop { background: #27160dcc; }
+.namib-critical-mission h2 { color: #a43224; margin: 0 0 12px; }
+.namib .namib-critical-mission .namib-primary { background: #a43224; }

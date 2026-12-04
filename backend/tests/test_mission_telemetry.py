@@ -131,3 +131,27 @@ def test_lifespan_receives_packets_with_no_browser_polling(app, clock, monkeypat
         view = client.get("/api/mission").json()
         assert view["elapsed_seconds"] == 13
         assert kinds(view) == ["hydration", "duplicate", "wildlife"]
+
+
+def test_only_confirmed_critical_sos_reaches_the_shared_run(client, app, clock):
+    run = client.post("/api/mission/start", params={"scenario": "critical"}).json()
+    assert run["scenario"] == "critical"
+    clock.now += timedelta(seconds=13)
+    app.state.mission.advance(clock())
+    view = client.get("/api/mission").json()
+    critical = next(event for event in view["events"] if event["kind"] == "hydration")
+    wildlife = next(event for event in view["events"] if event["kind"] == "wildlife")
+    assert critical["severity"] == "critical"
+    assert client.post(f"/api/mission/events/{wildlife['id']}/sos").status_code == 409
+    assert client.post("/api/mission/events/missing/sos").status_code == 404
+    assert client.get("/api/bodyhealth/sos").json() == []
+    assert "sos" not in kinds(view)
+
+    path = f"/api/mission/events/{critical['id']}/sos"
+    first = client.post(path).json()
+    assert first["kind"] == "sos"
+    assert first["related_event_id"] == critical["id"]
+    assert first["position"] == view["devices"]["wearable"]["reading"]["position"]
+    assert client.post(path).json() == first
+    assert kinds(client.get("/api/mission").json()).count("sos") == 1
+    assert client.get("/api/bodyhealth/sos").json() == []

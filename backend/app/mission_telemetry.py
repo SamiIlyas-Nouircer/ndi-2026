@@ -13,13 +13,14 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from app import bodyhealth
+from app import bodyhealth, bodyhealth_care
 from app.bodyhealth_data import Zone
 from app.deps import Now
 from app.simulator import Vitals
 
 Source = Literal["CH2019", "QrX16", "wearable"]
-EventKind = Literal["wildlife", "duplicate", "link_lost", "link_restored", "hydration", "hydration_recovered"]
+EventKind = Literal["wildlife", "duplicate", "link_lost", "link_restored", "hydration", "hydration_recovered", "sos"]
+Scenario = Literal["standard", "critical"]
 Position = tuple[Annotated[float, Field(ge=-90, le=90)], Annotated[float, Field(ge=-180, le=180)]]
 Percent = Annotated[float, Field(ge=0, le=100)]
 
@@ -97,6 +98,9 @@ class Event(Reading):
     explorer_position: Position | None
     evidence_id: str | None = None
     measurement_pct: Percent | None = None
+    severity: Literal["warning", "critical"] | None = None
+    incident_id: str | None = None
+    related_event_id: str | None = None
     acknowledged_at: datetime | None = None
     hq_acknowledged_at: datetime | None = None
 
@@ -117,6 +121,7 @@ class MissionHealth(Reading):
 class MissionView(Reading):
     run_id: str
     mode: Literal["simulation"] = "simulation"
+    scenario: Scenario
     status: Literal["running", "paused", "complete"]
     elapsed_seconds: int
     duration_seconds: int = DURATION
@@ -138,9 +143,11 @@ def position_at(second: int) -> Position:
 
 
 class MissionRun:
-    def __init__(self, at: datetime) -> None:
+    def __init__(self, at: datetime, scenario: Scenario = "standard") -> None:
         self.id = uuid4().hex
         self.started_at = at
+        self.scenario = scenario
+        self.care = bodyhealth_care.CareStore()
         self.elapsed = -1
         self.paused_at: datetime | None = None
         self.paused_for = timedelta()
@@ -150,7 +157,7 @@ class MissionRun:
         self.receipt_sequences: set[int] = set()
         self.health: MissionHealth | None = None
         self._event_sequence = 0
-        self._hydration_warning = False
+        self._hydration_severity: bodyhealth.Status = "normal"
 
     def event(
         self,
@@ -160,7 +167,10 @@ class MissionRun:
         *,
         evidence_id: str | None = None,
         measurement_pct: float | None = None,
-    ) -> None:
+        severity: Literal["warning", "critical"] | None = None,
+        incident_id: str | None = None,
+        related_event_id: str | None = None,
+    ) -> Event:
         self._event_sequence += 1
         explorer = self.devices.get("wearable")
         self.events.append(
@@ -174,8 +184,12 @@ class MissionRun:
                 explorer_position=explorer.reading.position if explorer else None,
                 evidence_id=evidence_id,
                 measurement_pct=measurement_pct,
+                severity=severity,
+                incident_id=incident_id,
+                related_event_id=related_event_id,
             )
         )
+        return self.events[-1]
 
     def ingest(self, packet: RobotPacket | WearablePacket | ObservationPacket, received_at: datetime) -> None:
         if packet.run_id != self.id or packet.observed_at > received_at:
@@ -206,14 +220,18 @@ class MissionRun:
                 metrics=tuple(metrics), risk=bodyhealth.overall_risk(metrics), zones=bodyhealth.zones(metrics)
             )
             hydration = next(metric for metric in metrics if metric.id == "hydration")
-            warning = hydration.status in ("warning", "critical")
-            if warning != self._hydration_warning:
-                self._hydration_warning = warning
+            severity = hydration.status if hydration.status in ("warning", "critical") else None
+            self.care.sync({"dehydration": severity} if severity else {}, "capteurs", packet.observed_at)
+            if hydration.status != self._hydration_severity:
+                self._hydration_severity = hydration.status
+                incident = self.care.active.get("dehydration")
                 self.event(
-                    "hydration" if warning else "hydration_recovered",
+                    "hydration" if severity else "hydration_recovered",
                     packet,
                     received_at,
                     measurement_pct=packet.reading.hydration_pct,
+                    severity=severity,
+                    incident_id=incident.id if incident else None,
                 )
 
     def sample(self, second: int, received_at: datetime) -> None:
@@ -226,7 +244,7 @@ class MissionRun:
                 reading=WearableReading(
                     heart_rate_bpm=74 + second // 2,
                     body_temp_c=37 + min(second, 20) / 20,
-                    hydration_pct=55 if 12 <= second < 27 else 82,
+                    hydration_pct=(35 if self.scenario == "critical" else 55) if 12 <= second < 27 else 82,
                     spo2_pct=98,
                 ),
             ),
@@ -279,6 +297,7 @@ class MissionRun:
         status = "complete" if self.elapsed == DURATION else "paused" if self.paused_at is not None else "running"
         return MissionView(
             run_id=self.id,
+            scenario=self.scenario,
             status=status,
             elapsed_seconds=self.elapsed,
             devices=self.devices.copy(),
@@ -303,10 +322,10 @@ class MissionStore:
             if self.run is not None:
                 self.run.advance(at)
 
-    def start(self, at: datetime) -> MissionView:
+    def start(self, at: datetime, scenario: Scenario = "standard") -> MissionView:
         with self.lock:
             if self.run is None:
-                self.run = MissionRun(at)
+                self.run = MissionRun(at, scenario)
             self.run.advance(at)
             return self.run.view()
 
@@ -338,6 +357,46 @@ class MissionStore:
                         return event
             raise HTTPException(404, "mission event not found")
 
+    def send_sos(self, event_id: str, at: datetime) -> Event:
+        with self.lock:
+            if self.run is None:
+                raise HTTPException(404, "mission event not found")
+            run = self.run
+            for event in run.events:
+                if event.kind == "sos" and event.related_event_id == event_id:
+                    return event
+            event = next((row for row in run.events if row.id == event_id), None)
+            if event is None:
+                raise HTTPException(404, "mission event not found")
+            incident = run.care.find(event.incident_id or "")
+            wearable = run.devices.get("wearable")
+            if (
+                event.kind != "hydration"
+                or event.severity != "critical"
+                or incident is None
+                or incident.severity != "critical"
+                or wearable is None
+                or wearable.stale
+                or run.health is None
+            ):
+                raise HTTPException(409, "no active critical simulated incident")
+            lat, lon = wearable.reading.position
+            run.care.add_sos(
+                bodyhealth_care.Sos(
+                    id="",
+                    at=at,
+                    trigger="manuel",
+                    incident_id=incident.id,
+                    incident_title=incident.title,
+                    lat=lat,
+                    lon=lon,
+                    vitals={metric.id: metric.value for metric in run.health.metrics},
+                )
+            )
+            return run.event(
+                "sos", wearable.reading, at, severity="critical", incident_id=incident.id, related_event_id=event.id
+            )
+
 
 router = APIRouter(prefix="/api/mission", tags=["mission"])
 
@@ -348,8 +407,8 @@ def mission(request: Request) -> MissionView | None:
 
 
 @router.post("/start")
-def start_mission(request: Request, now: Now) -> MissionView:
-    return request.app.state.mission.start(now())
+def start_mission(request: Request, now: Now, scenario: Scenario = "standard") -> MissionView:
+    return request.app.state.mission.start(now(), scenario)
 
 
 @router.post("/pause")
@@ -370,3 +429,8 @@ def acknowledge_event(event_id: str, request: Request, now: Now) -> Event:
 @router.post("/events/{event_id}/ack-hq")
 def acknowledge_hq(event_id: str, request: Request, now: Now) -> Event:
     return request.app.state.mission.acknowledge(event_id, now(), hq=True)
+
+
+@router.post("/events/{event_id}/sos")
+def send_sos(event_id: str, request: Request, now: Now) -> Event:
+    return request.app.state.mission.send_sos(event_id, now())
