@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, FiniteFloat
 
 from app import detective_audit
 from app.checklist import Equipment, SortieCheck, SortieIn, check_sortie
@@ -209,7 +209,7 @@ class DecisionIn(BaseModel):
     reason: str = Field(max_length=500)
     author: str = Field(min_length=1, max_length=80)
     # The weight the person had on screen: refused if the server computes something else.
-    displayed_weight_kg: float
+    displayed_weight_kg: FiniteFloat
 
 
 @router.post("/sortie/decisions", status_code=201)
