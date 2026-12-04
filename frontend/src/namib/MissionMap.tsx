@@ -10,7 +10,7 @@ import { scoutHazards, type ScoutHazardId } from './scoutHazards'
 
 import { actorElement, actorNames, actors } from './mapActors'
 const earthUrl = 'https://earth.google.com/web/@-24.50145,15.7995,900a,7500d,35y,0h,0t,0r'
-const googleKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim()
+const googleKeyRequired = 'Clé Google Maps requise'
 
 function actorIcon(id: ActorId) {
   return divIcon({ className: 'namib-leaflet-marker', html: actorElement(id), iconSize: [72, 72], iconAnchor: [36, 67] })
@@ -59,6 +59,7 @@ function prefersReducedMotion() {
 }
 
 export function MissionMap(props: MissionMapProps) {
+  const googleKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim()
   const container = useRef<HTMLDivElement>(null)
   const leaflet = useRef<Map | null>(null)
   const markers = useRef<Partial<Record<ActorId, Marker>>>({})
@@ -386,12 +387,12 @@ export function MissionMap(props: MissionMapProps) {
         <div className="namib-basemaps-desktop">
           <button type="button" aria-pressed={(!googleMode || reliefPicking) && basemap === 'satellite'} onClick={() => showLocal('satellite')}>Satellite</button>
           <button type="button" aria-pressed={(!googleMode || reliefPicking) && basemap === 'streets'} onClick={() => showLocal('streets')}>Streets</button>
-          {googleKey && <>
-            <button type="button" aria-label="Google Satellite" aria-pressed={googleMode === 'satellite'}
-              onClick={() => selectGoogle('satellite')}>Google</button>
-            <button type="button" aria-label="Relief 3D" aria-pressed={googleMode === 'relief' && !reliefPicking} disabled={Boolean(props.picker)}
-              onClick={() => selectGoogle('relief')} lang="fr">Relief 3D</button>
-          </>}
+          <button type="button" aria-label="Google Satellite" aria-pressed={googleMode === 'satellite'}
+            disabled={!googleKey} title={googleKey ? undefined : googleKeyRequired}
+            onClick={() => selectGoogle('satellite')}>Google</button>
+          <button type="button" aria-label="Relief 3D" aria-pressed={googleMode === 'relief' && !reliefPicking}
+            disabled={!googleKey || Boolean(props.picker)} title={googleKey ? undefined : googleKeyRequired}
+            onClick={() => selectGoogle('relief')} lang="fr">Relief 3D</button>
         </div>
         <label className="namib-basemaps-phone" lang="fr">
           <Icon name="layers" size={17} />
@@ -403,10 +404,8 @@ export function MissionMap(props: MissionMapProps) {
           }}>
             <option value="satellite">Satellite</option>
             <option value="streets">Pistes</option>
-            {googleKey && <>
-              <option value="google-satellite">Google Satellite</option>
-              <option value="google-relief" disabled={Boolean(props.picker)}>Relief 3D</option>
-            </>}
+            <option value="google-satellite" disabled={!googleKey}>{googleKey ? 'Google Satellite' : 'Google Satellite · clé requise'}</option>
+            <option value="google-relief" disabled={!googleKey || Boolean(props.picker)}>{googleKey ? 'Relief 3D' : 'Relief 3D · clé requise'}</option>
           </select>
         </label>
         <a href={earthUrl} target="_blank" rel="noreferrer" aria-label="Google Earth">Earth ↗</a>
