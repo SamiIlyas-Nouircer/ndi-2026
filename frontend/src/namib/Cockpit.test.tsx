@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { IncidentView } from '../api'
 import { mockFetch } from '../test/fetch'
 import { Cockpit } from './Cockpit'
+import { FieldGuide } from './FieldGuide'
 import { actorPositions, canyon, timing } from './mission'
 import { scoutHazards } from './scoutHazards'
 
@@ -13,6 +14,10 @@ vi.hoisted(() => {
   Object.defineProperty(SVGSVGElement.prototype, 'createSVGRect', {
     configurable: true,
     value: () => ({}),
+  })
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', '') } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute('open') } },
   })
 })
 
@@ -41,6 +46,21 @@ function prepare() {
     fireEvent.click(screen.getByRole('checkbox', { name }))
   }
 }
+
+it('keeps the simulated reading and its event in a contextual guide draft', () => {
+  const hydrationAlert = { id: 'sesriem-run:3', measurement_pct: 55, observed_at: '2026-12-03T14:26:14+02:00' }
+  render(<FieldGuide initialArticle="hydratation" hydrationAlert={hydrationAlert} position={canyon} onClose={() => {}} />)
+  expect(screen.getByText('55 %', { exact: true })).toBeTruthy()
+  expect(screen.getByText('14:26:14').getAttribute('datetime')).toBe(hydrationAlert.observed_at)
+  expect(screen.getByRole('img', { name: /consulte son bracelet/ }).getAttribute('src')).toMatch(/bracelet-sesriem\.webp$/)
+  click('Préparer un message pour le QG')
+  const draft = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Brouillon local' })
+  expect(draft.value).toContain(`Événement ${hydrationAlert.id}`)
+  click('Toutes les fiches')
+  click('Petite coupure')
+  expect(screen.queryByText('55 %', { exact: true })).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'Brouillon local' })).toBeNull()
+})
 
 const sharedIncident: IncidentView = {
   simulation: true,
@@ -249,10 +269,6 @@ it('previews, dispatches and stops rover commands independently of the expeditio
 
 it('opens the incident guide, copies a simulation draft and returns to the observation', async () => {
   mockFetch((url) => String(url).startsWith('/api/incidents/inc-001') ? { body: sharedIncident } : { body: { events: [], total_calls: 0, refusals: 0, injections_neutralised: 0, by_tool: {}, by_outcome: {}, seal_head: '' } })
-  Object.defineProperties(HTMLDialogElement.prototype, {
-    showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', '') } },
-    close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute('open') } },
-  })
   const writeText = vi.fn().mockRejectedValueOnce(new Error('Clipboard permission denied')).mockResolvedValueOnce(undefined)
   vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }))
   render(<Cockpit />)

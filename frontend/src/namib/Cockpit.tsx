@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type IncidentView, type MissionView } from '../api'
+import { api, type IncidentView, type MissionEvent, type MissionView } from '../api'
 import { alarm } from '../components/alarm'
 import { usePoll } from '../usePoll'
 import { FieldGuide } from './FieldGuide'
@@ -60,7 +60,7 @@ export function Cockpit({ backToCockpit = false, healthView = false }: { backToC
   const [discovered, setDiscovered] = useState<ScoutHazardId[]>([])
   const [now, setNow] = useState(Date.now)
   const [checked, setChecked] = useState([false, false, false])
-  const [guide, setGuide] = useState<GuideId | 'index' | null>(null)
+  const [guide, setGuide] = useState<GuideId | 'index' | MissionEvent | null>(null)
   const [sheetExpanded, setSheetOpen] = useState(false)
   const sheetOpen = healthView || sheetExpanded
   const [view, setView] = useState<'field' | 'base'>('field')
@@ -394,7 +394,7 @@ export function Cockpit({ backToCockpit = false, healthView = false }: { backToC
             <p role="alert"><strong>{missionEventTitle(warning)}</strong> · Bracelet · {warning.measurement_pct} %</p>
             <div>
               <button type="button" className="namib-secondary" onClick={() => openFieldDetails('explorer')}>Voir Santé</button>
-              <button type="button" className="namib-secondary" onClick={() => setGuide('hydratation')}>Ouvrir le guide</button>
+              <button type="button" className="namib-secondary" onClick={() => setGuide(warning)}>Ouvrir le guide</button>
               <button type="button" className="namib-secondary" onClick={() => void acknowledgeWarning(warning.id)}>Acquitter</button>
             </div>
           </div>}
@@ -715,7 +715,8 @@ export function Cockpit({ backToCockpit = false, healthView = false }: { backToC
       {warning?.severity === 'critical' && <MissionCriticalAlert key={warning.id} event={warning}
         sent={!!demo?.events.some((event) => event.kind === 'sos' && event.related_event_id === warning.id)}
         acknowledge={() => void acknowledgeWarning(warning.id)} refresh={refreshMission} />}
-      {guide && <FieldGuide initialArticle={guide === 'index' ? undefined : guide} position={positions.explorer}
+      {guide && <FieldGuide initialArticle={typeof guide === 'string' ? (guide === 'index' ? undefined : guide) : 'hydratation'}
+        hydrationAlert={typeof guide === 'object' ? guide : undefined} position={positions.explorer}
         onClose={() => setGuide(null)} />}
     </div>
   )

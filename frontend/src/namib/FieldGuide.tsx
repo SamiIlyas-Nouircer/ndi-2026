@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { MissionEvent } from '../api'
 import { Icon } from './Icon'
 import { guideArticles, type GuideArticle, type GuideId } from './fieldGuideData'
 import type { Coordinate } from './mission'
@@ -6,11 +7,12 @@ import './fieldGuide.css'
 
 type Props = {
   initialArticle?: GuideId
+  hydrationAlert?: Pick<MissionEvent, 'id' | 'measurement_pct' | 'observed_at'>
   position: Coordinate
   onClose: () => void
 }
 
-export function FieldGuide({ initialArticle, position, onClose }: Props) {
+export function FieldGuide({ initialArticle, hydrationAlert, position, onClose }: Props) {
   const [selected, setSelected] = useState<GuideId | undefined>(initialArticle)
   const [step, setStep] = useState(0)
   const [draft, setDraft] = useState<string>()
@@ -19,6 +21,10 @@ export function FieldGuide({ initialArticle, position, onClose }: Props) {
   const heading = useRef<HTMLHeadingElement>(null)
   const article: GuideArticle | undefined = guideArticles.find((entry) => entry.id === selected)
   const currentStep = article?.steps[step]
+  const reading = selected === 'hydratation' ? hydrationAlert : undefined
+  const measuredAt = reading ? new Intl.DateTimeFormat('fr-FR', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Africa/Windhoek',
+  }).format(new Date(reading.observed_at)) : undefined
 
   useEffect(() => {
     const element = dialog.current
@@ -44,7 +50,13 @@ export function FieldGuide({ initialArticle, position, onClose }: Props) {
 
   function prepareDraft() {
     const coordinates = position.map((value) => value.toFixed(5)).join(', ')
-    setDraft(`NAMIB · Simulation\nContexte : ${article?.title ?? 'Demande d’assistance'}\nPosition de l’explorateur : ${coordinates}\nBrouillon préparé à ${new Date().toISOString()}`)
+    setDraft([
+      'NAMIB · Simulation',
+      `Contexte : ${article?.title ?? 'Demande d’assistance'}`,
+      reading?.measurement_pct != null ? `Bracelet simulé : ${reading.measurement_pct} % · ${reading.observed_at} · Événement ${reading.id}` : null,
+      `Position de l’explorateur : ${coordinates}`,
+      `Brouillon préparé à ${new Date().toISOString()}`,
+    ].filter(Boolean).join('\n'))
     setCopyStatus('')
   }
 
@@ -78,6 +90,9 @@ export function FieldGuide({ initialArticle, position, onClose }: Props) {
           </ul>
         </> : <>
           <p className="namib-guide-intro">{article.summary}</p>
+          {reading?.measurement_pct != null && <p className="namib-guide-reading">
+            Bracelet simulé · <strong>{reading.measurement_pct} %</strong> · <time dateTime={reading.observed_at}>{measuredAt}</time> à Sesriem
+          </p>}
           <p className="namib-guide-urgent"><Icon name="alert" size={18} /> <span>{article.urgent}</span></p>
           {currentStep && <section className="namib-guide-step" aria-labelledby="namib-guide-step-title">
             <p className="namib-guide-step-number">Étape {step + 1} sur {article.steps.length}</p>

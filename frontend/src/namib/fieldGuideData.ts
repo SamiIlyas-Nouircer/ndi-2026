@@ -47,7 +47,8 @@ export const guideArticles = [
       url: 'https://www.cdc.gov/yellow-book/hcp/environmental-hazards-risks/heat-and-cold-illness-in-travelers.html',
     },
     steps: [
-      { title: 'Vérifier la mesure', text: 'Ouvrez Santé et vérifiez que la mesure du bracelet est récente.' },
+      { title: 'Vérifier la mesure', text: 'Ouvrez Santé et vérifiez que la mesure du bracelet est récente.',
+        photo: { src: '/namib/guide/bracelet-sesriem.webp', alt: 'Une exploratrice à l’ombre consulte son bracelet, près de sa gourde à Sesriem' } },
       { title: 'Préparer un message', text: 'Partagez les symptômes signalés et la dernière position connue avec le QG si nécessaire.' },
     ],
   },

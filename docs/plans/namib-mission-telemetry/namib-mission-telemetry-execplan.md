@@ -12,10 +12,10 @@ This plan applies the team rules in `REGLES_EQUIPE.md`, the contribution workflo
 - [x] Trace the map replay, backend simulator, anatomy highlights, alert delivery, incident evidence and QG. Inspect the overlapping work in PR #26.
 - [x] Build and test the backend telemetry slice with a deterministic Sesriem replay.
 - [x] Connect map markers, field alerts, bodyHealth highlights and the QG feed for the pinned warning run.
-- [ ] Integrate the map-first layout and contextual illustrated guides.
+- [x] Integrate the map-first layout and contextual illustrated guides.
 - [ ] Run the integrated demo, record evidence, and prepare the review handoff.
 
-**Active unit** is polishing and verifying the map and health layout, then adapting the remaining PR #30 scan and reroute ideas. The backend slice runs on the existing lifespan clock and has focused tests for unattended packet production, order and duplicate rejection, freshness, mission reset, and separate QG and field acknowledgements.
+**Active unit** is final regression validation and the `develop` review handoff. The backend slice runs on the existing lifespan clock and has focused tests for unattended packet production, order and duplicate rejection, freshness, mission reset, and separate QG and field acknowledgements.
 
 The two-browser check ran against the Vite and FastAPI dev servers. It proved the shared field and QG run, duplicate observation receipts, the 55% simulated hydration warning, contextual guide, stale QrX16, QG acknowledgement and reset. The warning run uses the bodyHealth classification and anatomy components with the run's own samples. The standard warning run stays separate from the critical fixture. Google menu and camera behavior passed the stubbed integration tests. The local key made the control selectable, but live Google relief did not become ready in the browser check. The local map remained usable.
 
@@ -24,6 +24,8 @@ The pinned shared browser run was `6983f6321ae94a6dbbff77368205a3f1`, with hydra
 The three additional PR #30 observations are in the current CH2019 catalogue. A rover reaching a flood-wash point is covered by the cockpit test. In the local planning simulation, a live destination change now starts at the explorer's current position, even when the walk is paused. CH2019 can scan the remaining track on command or when a walk or reroute starts in automatic mode. The scanned stretch is projected through Leaflet, Google Satellite and Google Relief. The route planner, cockpit and Google renderer suites passed. These planning controls stay separate from the authored server replay.
 
 The separate critical fixture uses the same sampled health classification with a run-local care store. Its alert opens a modal. An explicit confirmation records one simulated SOS tied to the source event and latest wearable position. Repeated confirmation returns the existing event. Wildlife and non-critical readings cannot trigger this action. Focused mission and bodyHealth tests cover these constraints. The live field and QG smoke passed. Run `7e437f20bc8c49a0b3cecb18dc1389cb` produced exactly one confirmed simulated SOS `7e437f20bc8c49a0b3cecb18dc1389cb:4`. The browser verified modal Escape behavior and separate field and QG acknowledgement actions. The screenshot is `mockups/map-bodyhealth/telemetry/mobile-critical.png`.
+
+BodyGuard PR #26 is integrated from `develop`. Mission replay reuses its vitals assessment and zone calculation. The mission map and Santé routes share the same map mount. A tab remembers the run it joined by run ID, and a replacement run still requires explicit opt-in. Chromium at 390 px verified Back, Forward and reload, plus the guide photo, alert reading and observation time, a local draft carrying the exact warning ID, and keyboard focus restoration. The run was `fc140638d6ef4471a2497a85290b6410`, with hydration event `fc140638d6ef4471a2497a85290b6410:3`. The screenshot is `mockups/map-bodyhealth/telemetry/mobile-hydration-guide.png`. The guide uses the built-in image generator for the 79 KB WebP of an explorer checking a wrist device in the shade at Sesriem.
 
 ## What exists today
 
