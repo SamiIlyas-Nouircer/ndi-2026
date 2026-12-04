@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, type IncidentView } from '../api'
+import { FieldGuide } from './FieldGuide'
+import type { GuideId } from './fieldGuideData'
 import { Icon } from './Icon'
 import { isTyping } from './keys'
 import { MissionMap } from './MissionMap'
@@ -28,6 +31,17 @@ const robots = [
   { id: 'CH2019', name: 'Camera scout', battery: 74 },
   { id: 'QrX16', name: 'Support rover', battery: 86 },
 ] as const
+
+/** The snake sighting is the shared incident the base camp reviews (backend app/incidents.py). */
+const snakeIncident = 'inc-001'
+const guideFor: Partial<Record<HazardId, GuideId>> = { snake: 'serpent', scorpions: 'scorpion' }
+
+/** On a phone the panel sits under the map: bring it into view when it changes. */
+function showControlsOnPhone() {
+  if (window.matchMedia?.('(max-width: 700px)').matches) {
+    document.getElementById('namib-controls')?.scrollIntoView?.({ block: 'start' })
+  }
+}
 
 const speeds = [1, 2, 4] as const
 type Speed = typeof speeds[number]
@@ -153,6 +167,9 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const [help, setHelp] = useState(false)
   const [walkMode, setWalkMode] = useState<WalkMode>(() => load('namib.walkMode', ['route', 'free'] as const, 'route'))
   const [clickTarget, setClickTarget] = useState<'explorer' | 'scout'>('explorer')
+  const [guide, setGuide] = useState<GuideId | 'index' | null>(null)
+  const [incidentView, setIncidentView] = useState<IncidentView | null>(null)
+  const [incidentLoadError, setIncidentLoadError] = useState(false)
   const toastId = useRef(1)
   const seen = useRef(0)
   const { elapsed, playing, panel, scout, explorer, trail } = sim
@@ -181,6 +198,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const suggestionChecked = suggestion ? coverage(suggestion.points, scout.trail) : 0
   const pathCoverage = coverage(current.points, scout.trail)
   const incident = sim.incident ? hazardById[sim.incident] : null
+  const showingSnake = panel === 'incident' && incident?.id === 'snake'
   const progress = arrived ? 100 : started ? Math.max(0, Math.round((1 - current.metres / sim.planMetres) * 100)) : 0
   const canPlay = view === 'field' && completed === 3 && !arrived
   const positions: Record<ActorId, Coordinate> = { explorer: explorer.at, CH2019: scout.at, QrX16: roverPosition(trail, elapsed) }
@@ -197,6 +215,18 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
     const timer = window.setInterval(() => setSim((state) => advance(state, speed)), timing.tick)
     return () => window.clearInterval(timer)
   }, [playing, scoutBusy, speed])
+
+  // The snake sighting's evidence comes from the shared incident review.
+  useEffect(() => {
+    if (!showingSnake || incidentView) return
+    let active = true
+    api.incident(snakeIncident).then((view) => {
+      if (active) { setIncidentView(view); setIncidentLoadError(false) }
+    }).catch(() => {
+      if (active) setIncidentLoadError(true)
+    })
+    return () => { active = false }
+  }, [showingSnake, incidentView])
 
   const notify = useCallback((toast: Omit<Toast, 'id'>) => {
     const id = toastId.current++
@@ -230,6 +260,12 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
 
   function openPanel(next: Panel, hazard?: HazardId) {
     setSim((state) => ({ ...state, panel: next, incident: hazard ?? state.incident }))
+  }
+
+  /** Open a panel from the map or a notification, and show it on a phone. */
+  function showPanel(next: Panel, hazard?: HazardId) {
+    openPanel(next, hazard)
+    showControlsOnPhone()
   }
 
   function updateScout(change: (current: ScoutState) => ScoutState) {
@@ -402,14 +438,14 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
           canFollow={view === 'field' && panel !== 'incident' && !arrived}
           selectedActor={panel === 'explorer' || panel === 'CH2019' || panel === 'QrX16' ? panel : null}
           scoutTrail={scout.trail} scoutActivity={scoutState} pickHint={pickHint} onPick={pick}
-          onActor={openPanel} onHazard={(id) => openPanel('incident', id)} />
+          onActor={showPanel} onHazard={(id) => showPanel('incident', id)} onGuide={() => setGuide('index')} />
 
         <div className="namib-fleet" aria-label="Robot fleet">
           {robots.map((robot) => {
             const battery = robot.battery - (started ? 1 : 0)
             const working = robot.id === 'CH2019' ? scoutBusy : playing
             return (
-              <button key={robot.id} type="button" onClick={() => openPanel(robot.id)} aria-pressed={panel === robot.id}
+              <button key={robot.id} type="button" onClick={() => showPanel(robot.id)} aria-pressed={panel === robot.id}
                 aria-label={`${robot.id}, ${robot.name}, ${battery} percent battery`}>
                 <span className={`namib-fleet-art namib-actor--${robot.id}`} aria-hidden="true" />
                 <span className="namib-fleet-id"><strong><i className={`namib-dot${working ? ' is-live' : ''}`} />{robot.id}</strong><small>{robot.name}</small></span>
@@ -426,7 +462,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
             <div key={toast.id} className={`namib-toast is-${toast.tone}`}>
               <Icon name={toast.tone === 'warn' ? 'alert' : toast.tone === 'ok' ? 'shield' : 'route'} size={17} />
               <span>{toast.text}</span>
-              {toast.hazard && <button type="button" onClick={() => openPanel('incident', toast.hazard)}>View</button>}
+              {toast.hazard && <button type="button" onClick={() => showPanel('incident', toast.hazard)}>View</button>}
               <button type="button" className="namib-toast-close" aria-label="Dismiss notification"
                 onClick={() => setToasts((list) => list.filter((entry) => entry.id !== toast.id))}><Icon name="close" size={14} /></button>
             </div>
@@ -602,7 +638,37 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                     <span>Simulated mast-camera reading</span>
                   </div>
                 )}
-                <div className="namib-evidence-summary"><strong>{incident.id === 'snake' ? '2 receipts · 1 observation' : 'Seen by CH2019'}</strong><small>{incident.detail}</small></div>
+                {incident.id === 'snake' ? (
+                  <>
+                    <div className="namib-evidence-summary">
+                      {incidentView ? <>
+                        <strong>{incidentView.evidence.received_count} receipts · {incidentView.evidence.distinct_count} observation</strong>
+                        <small>{incidentView.evidence.calculation_rule}</small>
+                      </> : <>
+                        <strong>Seen by CH2019</strong>
+                        <small>{incidentLoadError ? 'Shared incident evidence could not be loaded.' : 'Loading shared incident evidence…'}</small>
+                      </>}
+                    </div>
+                    {incidentView && (
+                      <details className="namib-receipts">
+                        <summary>View source receipts</summary>
+                        {incidentView.evidence.receipts.map((receipt) => (
+                          <div key={receipt.id}>{receipt.id} · {receipt.source_observation_id} · {receipt.received_at}</div>
+                        ))}
+                      </details>
+                    )}
+                    <a className="namib-alert-link" href={incidentView?.incident.deep_link ?? `/#/incidents/${snakeIncident}`}>
+                      <Icon name="shield" size={18} /> Open incident review · {snakeIncident}<Icon name="chevron" size={16} />
+                    </a>
+                  </>
+                ) : (
+                  <div className="namib-evidence-summary"><strong>Seen by CH2019</strong><small>{incident.detail}</small></div>
+                )}
+                {guideFor[incident.id] && (
+                  <button type="button" className="namib-secondary" onClick={() => setGuide(guideFor[incident.id]!)}>
+                    <Icon name="book" size={18} /> Field guide · {incident.title}
+                  </button>
+                )}
                 {hazardsAhead.includes(incident) && !arrived ? (
                   betterWay ? (
                     <>
@@ -664,6 +730,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
           </div>
         </section>
       </main>
+      {guide && <FieldGuide initialArticle={guide === 'index' ? undefined : guide} position={explorer.at} onClose={() => setGuide(null)} />}
     </div>
   )
 }

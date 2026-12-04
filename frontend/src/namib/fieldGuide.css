@@ -1,0 +1,86 @@
+.namib .namib-guide {
+  position: fixed;
+  inset: 84px auto auto 24px;
+  width: min(448px, calc(100% - 48px));
+  max-height: calc(100dvh - 104px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--paper);
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 16px 45px #0b281d38;
+}
+.namib-guide::backdrop { background: #182b2554; }
+.namib-guide-top {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; justify-content: space-between; align-items: center;
+  min-height: 55px; padding: 4px 17px 4px 22px;
+  color: var(--pine); background: var(--paper); border-bottom: 1px solid var(--line);
+}
+.namib-guide-top button, .namib-guide-list button, .namib-guide-step-nav button, .namib-guide-draft button {
+  min-height: 44px; border: 0; background: transparent; color: var(--pine); font-weight: 750;
+}
+.namib-guide-close { width: 44px; display: grid; place-items: center; border-radius: 7px; }
+.namib-guide-top button:hover, .namib-guide-step-nav button:hover:enabled, .namib-guide-draft button:hover { background: var(--sage); }
+.namib-guide-index { display: inline-flex; align-items: center; gap: 8px; padding: 0 7px; margin-left: -7px; border-radius: 7px; }
+.namib-guide-back-icon { display: inline-flex; transform: rotate(180deg); }
+.namib-guide-body { padding: 20px 23px 22px; }
+.namib-guide h2 { margin: 0; font-size: 25px; line-height: 1.16; letter-spacing: -.028em; text-wrap: balance; }
+.namib-guide h2:focus { outline: none; }
+.namib-guide-intro { margin: 8px 0 14px; font-size: 15px; line-height: 1.5; }
+.namib-guide-list { margin: 2px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.namib-guide-list li { border-bottom: 1px solid var(--line); }
+.namib-guide-list button {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  width: 100%; padding: 11px 8px; text-align: left;
+}
+.namib-guide-list button:hover { background: var(--sage); }
+.namib-guide-list strong, .namib-guide-list small { display: block; }
+.namib-guide-list small { margin-top: 3px; color: var(--muted); }
+.namib-guide-urgent {
+  display: flex; align-items: start; gap: 9px; padding: 11px 12px; margin: 0;
+  color: #61390b; background: #f5e8d0; border-radius: 8px; font-size: 13px; line-height: 1.5;
+}
+.namib-guide-urgent svg { flex: none; margin-top: 1px; }
+.namib-guide-step { margin-top: 16px; }
+.namib-guide-step-number { color: var(--muted); font-size: 12px; font-weight: 800; margin: 0 0 8px; }
+.namib-guide-step img { display: block; width: 100%; height: auto; max-height: 153px; object-fit: cover; border-radius: 8px; }
+.namib-guide-step h3 { margin: 10px 0 3px; font-size: 17px; }
+.namib-guide-step h3 + p { margin: 0; line-height: 1.53; }
+.namib-guide-step-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.namib-guide-step-nav button, .namib-guide-draft button { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 7px; }
+.namib-guide-step-nav button:disabled { color: var(--muted); opacity: .7; }
+.namib-guide-contact { margin: 8px 0 12px; }
+.namib .namib-guide-report {
+  display: flex; justify-content: center; align-items: center; gap: 8px;
+  width: 100%; min-height: 44px; padding: 6px 12px;
+  color: #fffdf4; background: var(--pine); border: 0; border-radius: 8px; font-weight: 780;
+}
+.namib .namib-guide-report:hover { background: #245a44; }
+.namib-guide-draft { margin-top: 11px; }
+.namib-guide-draft label { display: block; font-weight: 800; }
+.namib-guide-draft textarea {
+  width: 100%; display: block; margin: 5px 0 3px; padding: 8px; resize: vertical;
+  font: inherit; color: var(--ink); background: #fffdf8; border: 1px solid #b5c8b9; border-radius: 6px;
+}
+.namib-guide-draft p { margin: 0; color: var(--pine); }
+.namib-guide-source { color: var(--pine); font-size: 12px; text-underline-offset: 3px; }
+.namib-guide-note { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+.namib-map-tools .namib-guide-launch {
+  position: absolute; right: calc(100% + 8px); bottom: 0; width: auto; min-height: 44px;
+  display: flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 0 10px; font-size: 13px; font-weight: 820;
+}
+@media (max-width: 700px) {
+  .namib .namib-guide {
+    inset: auto 0 0; margin: 0 auto; width: 100%; max-width: 490px;
+    max-height: 78dvh; border-radius: 16px 16px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .namib-guide-top { padding-inline: 17px 10px; }
+  .namib-guide-body { padding-inline: 17px; }
+  .namib-guide-step img { max-height: 126px; }
+}

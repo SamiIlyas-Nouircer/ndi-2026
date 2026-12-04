@@ -24,10 +24,11 @@ from app.deps import Log, Now
 from app.mcp_actions import ActionConflict, ActionError, get_desk
 from app.mcp_activity import get_activity
 from app.mcp_demo import get_replay
-from app.mcp_security import ANONYMOUS, get_security
+from app.mcp_security import ANONYMOUS, RateLimiter, get_security
 
 PIN_ENV = "NAMIB_COCKPIT_PIN"
 MIN_PIN_LENGTH = 16
+PIN_TRIES = 5  # wrong PINs from one address before a 5-minute lockout
 HUMAN = "humain"
 
 router = APIRouter(prefix="/api/mcp/actions", tags=["mcp"])
@@ -78,12 +79,19 @@ def _pin(request: Request) -> str:
     return state.cockpit_pin
 
 
+def _pin_guard(request: Request) -> RateLimiter:
+    state = request.app.state
+    if not hasattr(state, "pin_guard"):
+        state.pin_guard = RateLimiter(limit=PIN_TRIES, window_s=300.0)
+    return state.pin_guard
+
+
 def _same_site(request: Request) -> bool:
     origin = request.headers.get("origin")
     return not origin or urlsplit(origin).netloc == request.headers.get("host", "")
 
 
-def _human_only(request: Request, typed_pin: str | None) -> None:
+def require_human(request: Request, typed_pin: str | None) -> None:
     """Every human control needs the cockpit PIN, typed by a person, from this site."""
     if not _same_site(request):
         raise HTTPException(403, "request from another site")
@@ -93,7 +101,16 @@ def _human_only(request: Request, typed_pin: str | None) -> None:
     matching_key = get_security(request).authenticate(f"Bearer {pin}")
     if matching_key is not None and matching_key.scope != ANONYMOUS:
         raise HTTPException(503, "cockpit approval requires a separate credential")
+    guard, client = _pin_guard(request), request.client.host if request.client else "?"
+    if guard.blocked(client):
+        raise HTTPException(429, "too many wrong PINs: locked out for 5 minutes", headers={"Retry-After": "300"})
     if not hmac.compare_digest((typed_pin or "").encode(), pin.encode()):
+        guard.hit(client)
+        if guard.blocked(client):
+            at = request.app.state.clock()
+            get_activity(request).add(
+                at, "pin", "inconnu", "trop_de_requetes", detail="5 codes PIN faux : blocage 5 min"
+            )
         raise HTTPException(403, "wrong cockpit PIN")
 
 
@@ -112,7 +129,7 @@ def decide(
     log: Log,
     x_cockpit_pin: str | None = Header(default=None),
 ) -> ActionView:
-    _human_only(request, x_cockpit_pin)
+    require_human(request, x_cockpit_pin)
     approve = data.decision == "valider"
     try:
         action = get_desk(request).decide(action_id, approve, now())
@@ -132,7 +149,7 @@ def set_link(
     data: LinkIn, request: Request, now: Now, log: Log, x_cockpit_pin: str | None = Header(default=None)
 ) -> LinkState:
     """« Couper la liaison IA »: refuse every assistant request until a person turns it back on."""
-    _human_only(request, x_cockpit_pin)
+    require_human(request, x_cockpit_pin)
     security = get_security(request)
     security.paused = not data.active
     if data.active:
@@ -146,7 +163,7 @@ def set_link(
 @control.post("/jury-keys", status_code=201)
 def create_jury_key(request: Request, now: Now, log: Log, x_cockpit_pin: str | None = Header(default=None)) -> JuryKey:
     """A read-only key for a jury member, valid 30 minutes, shown once."""
-    _human_only(request, x_cockpit_pin)
+    require_human(request, x_cockpit_pin)
     try:
         key, expires = get_security(request).issue_jury_key(now())
     except ValueError as exc:
@@ -158,7 +175,7 @@ def create_jury_key(request: Request, now: Now, log: Log, x_cockpit_pin: str | N
 
 @control.delete("/jury-keys")
 def revoke_jury_keys(request: Request, now: Now, log: Log, x_cockpit_pin: str | None = Header(default=None)) -> Revoked:
-    _human_only(request, x_cockpit_pin)
+    require_human(request, x_cockpit_pin)
     count = get_security(request).revoke_jury_keys()
     get_activity(request).add(now(), "cle_jury", HUMAN, "annule", detail=f"{count} clé(s) jury révoquée(s)")
     log.info("jury keys revoked", component="mcp", count=count)
@@ -172,7 +189,7 @@ class ReplayState(BaseModel):
 @control.post("/demo", status_code=202)
 def replay_demo(request: Request, log: Log, x_cockpit_pin: str | None = Header(default=None)) -> ReplayState:
     """« Rejouer la démo »: the server replays the jury scenario through the real MCP code."""
-    _human_only(request, x_cockpit_pin)
+    require_human(request, x_cockpit_pin)
     if not get_replay(request.app).start(request.app):
         raise HTTPException(409, "a replay is already running")
     log.info("mcp demo replay started", component="mcp")

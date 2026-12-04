@@ -1,5 +1,6 @@
 const paths = {
   mountain: 'M2 20 9 7l5 8 3-5 5 10H2Zm5-9 2 2 2-2',
+  book: 'M12 6c-2-2-5-3-9-2v15c4-1 7 0 9 2 2-2 5-3 9-2V4c-4-1-7 0-9 2Zm0 0v15',
   map: 'm3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15',
   expand: 'M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4',
   collapse: 'M4 8h4V4m12 4h-4V4M8 20v-4H4m12 4v-4h4',

@@ -94,3 +94,11 @@ def test_evaluate_creates_alerts_once(client):
     for alert in first:
         client.post(f"/api/alerts/{alert['id']}/ack")
     assert client.post("/api/alerts/evaluate").json() != []  # acknowledged, condition persists
+
+
+def test_acknowledge_leaves_other_alerts_active(client):
+    first = client.post("/api/alerts", json={"message": "Premier contrôle"}).json()
+    second = client.post("/api/alerts", json={"message": "Second contrôle"}).json()
+
+    assert client.post(f"/api/alerts/{second['id']}/ack").json()["acknowledged"] is True
+    assert [alert["id"] for alert in client.get("/api/alerts?active_only=true").json()] == [first["id"]]

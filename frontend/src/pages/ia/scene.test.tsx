@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { serveApi, snapshot } from '../../test/fixtures'
 import { Assistant } from '../Assistant'
@@ -94,5 +94,82 @@ describe('live facts on the Liaison IA page', () => {
     expect(await screen.findByText('Tempête de sable')).toBeTruthy()
     expect(screen.getByText("L'explorateur est au camp")).toBeTruthy()
     expect(container.querySelector('.ia-room')?.getAttribute('data-phase')).toBe('nuit')
+  })
+
+  it('runs a whole day in a time-lapse and comes back to the real hour', async () => {
+    serveApi()
+    render(<Assistant />)
+    expect(await screen.findByText('Sesriem, 14:00')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Voir 24 h en 20 s' }))
+    await vi.waitFor(() => expect(screen.queryByText('Sesriem, 14:00')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Revenir à l’heure réelle' }))
+    expect(await screen.findByText('Sesriem, 14:00')).toBeTruthy()
+  })
+
+  it('shifts the dunes with the pointer', async () => {
+    serveApi()
+    const { container } = render(<Assistant />)
+    const hero = container.querySelector('.ia-hero') as HTMLElement
+    hero.getBoundingClientRect = () => ({ left: 0, width: 1000 }) as DOMRect
+    fireEvent.pointerMove(hero, { clientX: 750 })
+    expect(hero.style.getPropertyValue('--px')).toBe('0.5')
+  })
+
+  it('lets a person choose the hour with the slider', async () => {
+    serveApi()
+    const { container } = render(<Assistant />)
+    await screen.findByText('Sesriem, 14:00')
+    fireEvent.input(screen.getByLabelText(/Faites glisser le soleil/), { target: { value: '6' } })
+    expect(await screen.findByText('Aperçu à 06:00')).toBeTruthy()
+    const room = container.querySelector('.ia-room') as HTMLElement
+    expect(room.getAttribute('data-phase')).toBe('aube')
+    expect(room.style.getPropertyValue('--sky-top')).toMatch(/^#/)
+    fireEvent.input(screen.getByLabelText(/Faites glisser le soleil/), { target: { value: '23' } })
+    await screen.findByText('Aperçu à 23:00')
+    expect(room.getAttribute('data-sky')).toBe('sombre')
+    expect(room.getAttribute('data-ground')).toBe('sombre')
+  })
+
+  it('lets a person drag the sun across the sky', async () => {
+    serveApi()
+    const { container } = render(<Assistant />)
+    await screen.findByText('Sesriem, 14:00')
+    const hero = container.querySelector('.ia-hero') as HTMLElement
+    hero.getBoundingClientRect = () => ({ left: 0, width: 1000 }) as DOMRect
+    fireEvent.pointerMove(hero, { clientX: 400 })
+    expect(screen.getByText('Sesriem, 14:00')).toBeTruthy()
+    fireEvent.pointerDown(container.querySelector('.sky-body .disc') as Element, { clientX: 500 })
+    fireEvent.pointerMove(hero, { clientX: 600 })
+    expect(await screen.findByText('Aperçu à 17:12')).toBeTruthy()
+    fireEvent.pointerUp(hero)
+    fireEvent.pointerMove(hero, { clientX: 900 })
+    expect(screen.getByText('Aperçu à 17:12')).toBeTruthy()
+    fireEvent.pointerDown(container.querySelector('h1') as Element, { clientX: 100 })
+    fireEvent.pointerMove(hero, { clientX: 300 })
+    expect(screen.getByText('Aperçu à 17:12')).toBeTruthy()
+  })
+})
+
+describe('checkpoints of the trail', () => {
+  it('opens a checkpoint and filters the logbook to it', async () => {
+    serveApi()
+    const { container } = render(<Assistant />)
+    await screen.findByText(/il faut la clé opérateur\./)
+    expect(container.querySelectorAll('.ia-log li')).toHaveLength(3)
+    fireEvent.click(screen.getByRole('button', { name: /^Contrôle Clé/ }))
+    expect(await screen.findByText(/Le journal de bord ne montre\s+plus que ce contrôle/)).toBeTruthy()
+    expect(container.querySelectorAll('.ia-log li')).toHaveLength(1)
+    expect(container.querySelector('.ridge-stop.is-open')?.textContent).toContain('Clé')
+    fireEvent.click(screen.getByRole('button', { name: /^Contrôle Bouclier/ }))
+    await vi.waitFor(() => expect(container.querySelector('.ia-log li')?.className).toBe('tone-flagged'))
+    fireEvent.click(screen.getByRole('button', { name: /^Contrôle Origine/ }))
+    expect(await screen.findByText('Aucune demande ne s’est arrêtée à ce contrôle.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Tout afficher' }))
+    await vi.waitFor(() => expect(container.querySelectorAll('.ia-log li')).toHaveLength(3))
+    fireEvent.click(screen.getByRole('button', { name: /^Contrôle IA/ }))
+    await vi.waitFor(() => expect(container.querySelector('.ridge-stop.is-open')).toBeTruthy())
+    expect(container.querySelectorAll('.ia-log li')).toHaveLength(3)
+    fireEvent.click(screen.getByRole('button', { name: /^Contrôle IA/ }))
+    await vi.waitFor(() => expect(container.querySelector('.ridge-stop.is-open')).toBeNull())
   })
 })

@@ -75,6 +75,20 @@ describe('<Logs />', () => {
     )
   })
 
+  it('submits manually entered component and request filters together', async () => {
+    const spy = serve()
+    render(<Logs />)
+    await screen.findByText('connexion perdue')
+    fireEvent.change(screen.getByLabelText('Composant'), { target: { value: 'http' } })
+    fireEvent.change(screen.getByLabelText('Request ID'), { target: { value: 'another request' } })
+    await waitFor(() =>
+      expect(logCalls(spy).some((url) => {
+        const params = new URLSearchParams(url.split('?')[1])
+        return params.get('component') === 'http' && params.get('request_id') === 'another request'
+      })).toBe(true),
+    )
+  })
+
   it('polls while live and stops when live is unchecked', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const spy = serve()

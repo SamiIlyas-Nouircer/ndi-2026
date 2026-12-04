@@ -1,0 +1,21 @@
+/* Reset and base for the Portale page (scoped: the app's own pages keep theirs). */
+html[data-locked] { overflow: hidden; }
+
+.portale { font-family: var(--font); color: var(--ink); background: var(--white); -webkit-font-smoothing: antialiased; }
+:where(.portale) *, :where(.portale) *::before, :where(.portale) *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:where(.portale) a { color: inherit; text-decoration: none; }
+:where(.portale) button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+:where(.portale) img { display: block; }
+.portale :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* Every text box is trimmed to its cap height and baseline: its top is the cap top, its bottom
+   the baseline. --lh is the line height; the fallback margins assume Geist's metrics. */
+.portale .t { line-height: var(--lh, 1.2em); text-box: trim-both cap alphabetic; }
+@supports not (text-box: trim-both cap alphabetic) {
+  .portale .t { margin-block: calc(var(--lh, 1.2em) / -2 + 0.35em) calc(var(--lh, 1.2em) / -2 + 0.36em); }
+}
+
+/* With a mouse, the custom cursor replaces the system one (Cursor.tsx sets the attribute). */
+html[data-portale-cursor] body,
+html[data-portale-cursor] .portale a,
+html[data-portale-cursor] .portale button { cursor: none; }

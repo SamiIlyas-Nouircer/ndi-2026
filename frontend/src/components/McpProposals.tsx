@@ -16,6 +16,7 @@ function explain(error: unknown): string {
   const msg = (error as Error).message
   if (msg.startsWith('HTTP 403')) return 'Refusé : code PIN du cockpit incorrect.'
   if (msg.startsWith('HTTP 409')) return 'Déjà traitée ou expirée.'
+  if (msg.startsWith('HTTP 429')) return 'Trop de codes faux : contrôles bloqués 5 minutes.'
   if (msg.startsWith('HTTP 503')) return 'Validation indisponible : configurez un code PIN distinct sur le serveur.'
   return `Échec : ${msg}`
 }

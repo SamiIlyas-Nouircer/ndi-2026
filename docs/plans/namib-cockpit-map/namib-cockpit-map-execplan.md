@@ -176,3 +176,24 @@ Rover and free-exploration verification passed with 78 frontend and 184 backend 
 ### Google Satellite prototype receipt
 
 The local preview at `http://127.0.0.1:4183/#/map` has an opt-in **Google** map button when the browser key is configured. The current demo key loaded Satellite tiles at Sesriem without billing. The renderer uses Google Maps JavaScript directly, shares route data and actor artwork with Leaflet, accepts the same point-picking and rover operations, and leaves Google attribution visible. Leaflet remains the startup view. A rejected or unreachable Google load returns to the local map. Mobile Chromium verified live Satellite imagery, moving actors, rover dispatch and patrol, switching maps, and fallback after a blocked Maps script. Windows reached the preview. The key and built browser bundle stay ignored by Git. Demo credentials are limited to prototyping and may hit a daily quota.
+
+## Mobile map and shared incident integration
+
+The active unit reconciles PR #31 with the shared incident review that landed on develop in PR #21. The merge overlaps in `frontend/src/namib/Cockpit.tsx`. Keep the API-backed snake observation, evidence receipts, incident link, guide and alternate route, alongside the mobile map controls and CH2019's separate simulated terrain reports. PR #30 targets main and contains the alternative map implementation. PR #31 carries the selected behavior for develop.
+
+- [x] Inspect both map PRs and identify the overlapping branch changes.
+- [x] Integrate develop at `458d2c2` into PR #31 and review the combined cockpit.
+- [x] Verify the combined cockpit locally.
+- [ ] Confirm GitHub checks on the resolved PR head.
+
+### Validation and acceptance
+
+- Touched surfaces — shared incident API client, cockpit playback and responsive navigation, Leaflet and Google map controls.
+- Risk class — integration and interactive state. A compile alone cannot verify both observation paths.
+- Required validation — run the repository's format, lint, test and frontend build. In Chromium, verify the backend-backed snake receipt view and alternate route, the independent CH2019 terrain report, and mobile layer switching including Google Relief 3D.
+- Local preview — build from this branch and run the FastAPI factory on port 4185 so the cockpit and incident API are served together.
+- Deferred validation — GitHub Docker and SonarCloud checks on the updated PR. No production deployment is part of this unit.
+
+### Integration receipt
+
+Ruff format and lint, frontend lint and the production build passed. All 330 backend tests passed. The default Vitest run hit a timeout in the separate Liaison IA suite. A full rerun with two workers passed all 233 frontend tests. Chromium verified shared receipts and the guide, the alternate route, the mobile destination flow, a CH2019 terrain report, and Google Relief 3D tilt. The combined preview runs on port 4185.

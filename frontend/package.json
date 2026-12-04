@@ -12,10 +12,13 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@fontsource-variable/fraunces": "5.3.0",
     "@fontsource-variable/manrope": "5.3.0",
+    "gsap": "3.15.1",
     "leaflet": "1.9.4",
-    "preact": "^10.29.8"
+    "ogl": "1.0.11",
+    "open-anatomy-3d": "0.1.0",
+    "preact": "^10.29.8",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
@@ -25,6 +28,7 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.0.1",

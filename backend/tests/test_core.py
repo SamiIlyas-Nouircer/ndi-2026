@@ -68,3 +68,40 @@ def test_built_files_lists_the_build(web_dir):
 def test_placeholder_when_front_not_built(tmp_path, logger):
     client = TestClient(create_app(logger=logger, web_dir=tmp_path / "missing"))
     assert "Frontend not built" in client.get("/").text
+
+
+def test_default_app_clock_is_utc():
+    from datetime import UTC, datetime
+
+    app = create_app()
+    before = datetime.now(UTC)
+    read = app.state.clock()
+    assert read.tzinfo is UTC
+    assert before <= read <= datetime.now(UTC)
+
+
+def test_debug_message_is_logged_and_available_for_search():
+    stream = io.StringIO()
+    logger = Logger(LogStore(), stream=stream)
+    logger.debug("fix acquired", component="sensors", samples=3)
+    [entry] = logger.store.search(level="DEBUG", component="sensors")
+    result = json.loads(stream.getvalue())
+    assert result["level"] == entry.level == "DEBUG"
+    assert result["attrs"] == {"samples": 3}
+
+
+@pytest.mark.parametrize(("path", "component"), [("/mcp", "mcp"), ("/api/probe", "api"), ("/overview", "web")])
+def test_middleware_classifies_handler_errors(path, component, logger):
+    from fastapi.routing import APIRoute
+
+    app = create_app(logger=logger)
+
+    def broken_handler():
+        raise RuntimeError("test sentinel failure")
+
+    app.router.routes.insert(0, APIRoute(path, broken_handler, methods=["GET"]))
+    response = TestClient(app).get(path, headers={"X-Request-ID": "test-failure"})
+    assert response.status_code == 500
+    [failure] = logger.store.search(request_id="test-failure", component=component)
+    assert failure.message == "unhandled exception"
+    assert failure.attrs["path"] == path

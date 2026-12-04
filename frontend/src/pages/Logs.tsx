@@ -29,7 +29,7 @@ export function Logs() {
         /* server down: keep last view */
       }
     }
-    load()
+    void load() // errors are handled inside load()
     const t = live ? setInterval(load, 3000) : undefined
     return () => {
       alive = false

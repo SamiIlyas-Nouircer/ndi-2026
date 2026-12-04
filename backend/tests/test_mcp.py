@@ -63,12 +63,14 @@ def test_namib_tools_return_mission_incidents_and_evidence(client):
     incidents = payload(call(client, "list_incidents"))
     assert incidents["simulation"] is True
     assert incidents["incidents"][0]["id"] == "inc-001"
-    assert incidents["incidents"][0]["status"] == "unconfirmed"
+    assert incidents["incidents"][0]["uncertainty"] == "unconfirmed"
+    assert incidents["incidents"][0]["review_status"] == "none"
 
     evidence = payload(call(client, "get_incident_evidence", {"incident_id": "inc-001"}))
     assert evidence["simulation"] is True
     assert evidence["incident_id"] == "inc-001"
-    assert evidence["status"] == "unconfirmed"
+    assert evidence["uncertainty"] == "unconfirmed"
+    assert evidence["review_status"] == "none"
     assert evidence["received_count"] == 2
     assert evidence["distinct_count"] == 1
     assert [receipt["id"] for receipt in evidence["receipts"]] == ["rx-001", "rx-002"]
@@ -121,6 +123,97 @@ def test_unknown_incident_returns_a_tool_error(client):
     result = call(client, "get_incident_evidence", {"incident_id": "inc-999"})
     assert result["isError"] is True
     assert "unknown incident_id" in result["content"][0]["text"]
+
+
+def test_review_draft_is_writer_only_idempotent_and_visible_in_browser(client, app):
+    import secrets
+
+    from app.mcp_security import McpSecurity
+
+    reader = secrets.token_hex(16)
+    writer = secrets.token_hex(16)
+    app.state.mcp_security = McpSecurity(reader_token=reader, operator_token=writer)
+
+    reader_tools = {tool["name"] for tool in rpc(client, "tools/list", key=reader)["result"]["tools"]}
+    assert "create_review_draft" not in reader_tools
+    denied = rpc(
+        client,
+        "tools/call",
+        {
+            "name": "create_review_draft",
+            "arguments": {"incident_id": "inc-001", "evidence_revision": 1, "reason_code": "duplicate_observation"},
+        },
+        key=reader,
+    )
+    assert denied["error"]["code"] == -32003
+    assert client.get("/api/incidents/inc-001").json()["draft"] is None
+
+    writer_tools = {tool["name"] for tool in rpc(client, "tools/list", key=writer)["result"]["tools"]}
+    assert "create_review_draft" in writer_tools
+    args = {"incident_id": "inc-001", "evidence_revision": 1, "reason_code": "duplicate_observation"}
+    first = call(client, "create_review_draft", args, key=writer)["structuredContent"]
+    retry = call(client, "create_review_draft", args, key=writer)["structuredContent"]
+    assert first["status"] == "pending_review"
+    assert first["proposed_count"] == 1
+    assert first["current_count"] == 2
+    assert first["already_existed"] is False
+    assert retry["draft_id"] == first["draft_id"]
+    assert retry["already_existed"] is True
+    view = client.get("/api/incidents/inc-001").json()
+    assert view["draft"]["draft_id"] == first["draft_id"]
+    assert view["evidence"]["displayed_count"] == 2
+    assert view["evidence"]["uncertainty"] == "unconfirmed"
+    filtered = client.get("/api/mcp/activity?incident_id=inc-001").json()
+    assert filtered["events"][0]["name"] == "create_review_draft"
+    assert filtered["events"][0]["incident_id"] == "inc-001"
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (
+            {"incident_id": "inc-001", "evidence_revision": 2, "reason_code": "duplicate_observation"},
+            "stale evidence_revision",
+        ),
+        ({"incident_id": "inc-001", "evidence_revision": 1, "reason_code": "invented"}, "reason_code"),
+        (
+            {"incident_id": "inc-001", "reason_code": "duplicate_observation"},
+            "missing required argument 'evidence_revision'",
+        ),
+    ],
+)
+def test_review_draft_rejects_bad_revision_reason_or_missing_fields(client, app, arguments, message):
+    import secrets
+
+    from app.mcp_security import McpSecurity
+
+    writer = secrets.token_hex(16)
+    app.state.mcp_security = McpSecurity(operator_token=writer)
+    result = call(client, "create_review_draft", arguments, key=writer)
+    assert result["isError"] is True
+    assert message in result["content"][0]["text"]
+    assert client.get("/api/incidents/inc-001").json()["draft"] is None
+
+
+@pytest.mark.parametrize("decision", ["accept", "defer"])
+def test_mcp_draft_retry_never_exposes_operator_reason(client, app, decision):
+    import secrets
+
+    from app.mcp_security import McpSecurity
+
+    writer = secrets.token_hex(16)
+    app.state.mcp_security = McpSecurity(operator_token=writer)
+    arguments = {"incident_id": "inc-001", "evidence_revision": 1, "reason_code": "duplicate_observation"}
+    draft = call(client, "create_review_draft", arguments, key=writer)["structuredContent"]
+    private_reason = "operator-only: ranger identity and private context"
+    app.state.incidents.decide_review("inc-001", draft["draft_id"], 1, decision, private_reason, app.state.clock())
+
+    retry = call(client, "create_review_draft", arguments, key=writer)
+    assert retry["structuredContent"]["draft_id"] == draft["draft_id"]
+    assert retry["structuredContent"]["status"] == ("accepted" if decision == "accept" else "deferred")
+    assert retry["structuredContent"]["already_existed"] is True
+    assert "decision_reason" not in retry["structuredContent"]
+    assert private_reason not in retry["content"][-1]["text"]
 
 
 @pytest.mark.parametrize(

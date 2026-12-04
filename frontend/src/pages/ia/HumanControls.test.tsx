@@ -91,6 +91,37 @@ describe('<HumanControls />', () => {
     expect(await screen.findByText('Une rediffusion est déjà en cours.')).toBeTruthy()
   })
 
+  it('audits the defences and shows each attack with what stopped it', async () => {
+    const checks = [
+      { attack: 'Inventer une clé', defence: 'clé refusée', held: true },
+      { attack: 'Réécrire une ligne du journal', defence: 'détectée', held: false },
+    ]
+    let all = true
+    serveApi({
+      'POST /api/mcp/control/selftest': () => ({
+        body: all
+          ? { held: 2, total: 2, checks: checks.map((c) => ({ ...c, held: true })) }
+          : { held: 1, total: 2, checks },
+      }),
+    })
+    const { container } = render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tester les défenses' }))
+    expect(await screen.findByText('2 attaques lancées, 2 repoussées.')).toBeTruthy()
+    expect(screen.getByText('clé refusée')).toBeTruthy()
+    expect(container.querySelectorAll('.audit li.held')).toHaveLength(2)
+    all = false
+    fireEvent.click(screen.getByRole('button', { name: 'Tester les défenses' }))
+    expect(await screen.findByText('Attention : 1 défense(s) n’ont pas tenu.')).toBeTruthy()
+    expect(container.querySelector('.audit li.failed')?.textContent).toContain('défense en échec')
+  })
+
+  it('explains a brute-force lockout', async () => {
+    serveApi({ 'POST /api/mcp/control/selftest': () => ({ status: 429 }) })
+    render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tester les défenses' }))
+    expect(await screen.findByText('Trop de codes faux : contrôles bloqués 5 minutes.')).toBeTruthy()
+  })
+
   it('offers the sealed log as a file', async () => {
     serveApi()
     render(<HumanControls linkActive juryKeys={0} endpoint="/mcp" onChange={() => {}} />)

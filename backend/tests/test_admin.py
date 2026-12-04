@@ -51,3 +51,13 @@ def test_store_filters_and_limits():
     assert len(store.search(limit=1)) == 1
     assert len(store.search(limit=9999)) == 3  # out-of-range limit falls back to the default
     assert store.search(component="db") == []
+
+
+def test_request_filter_skips_other_requests_before_hitting_limit():
+    store = LogStore()
+    store.add("INFO", "api", "older match", "target", {})
+    store.add("INFO", "api", "newer match", "target", {})
+    store.add("INFO", "api", "unrelated", "other", {})
+
+    assert [entry.message for entry in store.search(request_id="target", limit=1)] == ["newer match"]
+    assert len(store.search(limit=0)) == 3

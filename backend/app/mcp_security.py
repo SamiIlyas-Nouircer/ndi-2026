@@ -80,6 +80,21 @@ class RateLimiter:
             hits.append(now)
             return True
 
+    def hit(self, key: str) -> None:
+        """Counts one event (a failed attempt) without asking whether it is allowed."""
+        now = self._clock()
+        with self._lock:
+            self._hits.setdefault(key, deque()).append(now)
+
+    def blocked(self, key: str) -> bool:
+        """True once ``limit`` events were counted for this key inside the window."""
+        now = self._clock()
+        with self._lock:
+            hits = self._hits.get(key, deque())
+            while hits and now - hits[0] >= self.window_s:
+                hits.popleft()
+            return len(hits) >= self.limit
+
 
 class McpSecurity:
     def __init__(
@@ -93,6 +108,8 @@ class McpSecurity:
         self._operator = operator_token or None
         self.allowed_origins = tuple(o.rstrip("/").lower() for o in allowed_origins if o.strip())
         self.limiter = limiter or RateLimiter()
+        # Brute force: 10 wrong keys from one address lock that address out for 5 minutes.
+        self.bad_keys = RateLimiter(limit=10, window_s=300.0)
         self.paused = False  # « Couper la liaison IA »: every assistant request is refused
         self._jury: dict[str, datetime] = {}  # sha256(key) -> expiry; the key itself is never stored
         self._jury_lock = threading.Lock()

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mockFetch } from '../test/fetch'
+import { incidentView } from '../test/fixtures'
 import { Cockpit } from './Cockpit'
 
 vi.hoisted(() => {
@@ -21,6 +22,8 @@ beforeEach(() => {
   })
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(820)
+  // The snake sighting's evidence comes from the shared incident review.
+  mockFetch((url) => url.startsWith('/api/incidents/inc-001') ? { body: incidentView } : { body: {} })
 })
 
 afterEach(() => {
@@ -43,6 +46,11 @@ function wait(ms: number) {
   act(() => { vi.advanceTimersByTime(ms) })
 }
 
+/** Let pending API answers reach the page. */
+async function settle() {
+  await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+}
+
 function key(name: string, target: Element | Window = window) {
   fireEvent.keyDown(target, { key: name })
 }
@@ -51,7 +59,7 @@ const dock = () => screen.getByRole('region', { name: 'Camera scout controls' })
 const map = () => screen.getByRole('region', { name: 'Interactive expedition map' })
 const clickMap = (x = 700, y = 400) => fireEvent.click(map(), { clientX: x, clientY: y })
 
-it('spots the snake, suggests the safest way round, checks it and reaches the canyon', () => {
+it('spots the snake, suggests the safest way round, checks it and reaches the canyon', async () => {
   render(<Cockpit />)
   expect((screen.getByRole('button', { name: /Start mission/ }) as HTMLButtonElement).disabled).toBe(true)
   expect(screen.getByText('Tick the 3 remaining checks to unlock the start.')).toBeTruthy()
@@ -67,9 +75,12 @@ it('spots the snake, suggests the safest way round, checks it and reaches the ca
   prepare()
   click(/Start mission/)
   wait(4000)
+  await settle()
 
   expect(screen.getByRole('heading', { name: 'Possible snake' })).toBeTruthy()
   expect(screen.getByText('2 receipts · 1 observation')).toBeTruthy()
+  expect(screen.getByText(/rx-001 · obs-001/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: /Open incident review · inc-001/ }).getAttribute('href')).toBe('/#/incidents/inc-001')
   expect(screen.getByText('CH2019 spotted: Possible snake.')).toBeTruthy()
   expect(screen.getByText('Safest way to Sesriem Canyon')).toBeTruthy()
   expect(screen.getByText('Safer route', { exact: true })).toBeTruthy()
@@ -218,7 +229,7 @@ it('answers keyboard shortcuts without stealing keys from form fields', () => {
   click('Dismiss notification')
 })
 
-it('lets base camp and the field revisit the same observation', () => {
+it('lets base camp and the field revisit the same observation', async () => {
   render(<Cockpit />)
   fireEvent.click(screen.getByRole('link', { name: 'Skip to mission controls' }))
   expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Mission controls' }))
@@ -239,6 +250,7 @@ it('lets base camp and the field revisit the same observation', () => {
   click('Field')
   fireEvent.click(screen.getByTitle('CH2019'))
   click(/Open latest observation/)
+  await settle()
   expect(screen.getByText('2 receipts · 1 observation')).toBeTruthy()
   click('Back to mission')
   fireEvent.click(screen.getByTitle('Open Possible snake'))
@@ -329,4 +341,51 @@ it('keeps manual map navigation available while following on a narrow screen', (
   click('Follow explorer')
   click('Follow explorer')
   expect(follow.getAttribute('aria-pressed')).toBe('false')
+})
+
+it('does not invent receipts when the shared incident review is unavailable', async () => {
+  mockFetch(() => ({ status: 503, body: { detail: 'unavailable' } }))
+  render(<Cockpit />)
+  prepare()
+  click(/Start mission/)
+  wait(4000)
+  await settle()
+  expect(screen.getByRole('heading', { name: 'Possible snake' })).toBeTruthy()
+  expect(screen.getByText('Shared incident evidence could not be loaded.')).toBeTruthy()
+  expect(screen.queryByText(/rx-001 · obs-001/)).toBeNull()
+  expect(screen.getByRole('link', { name: /Open incident review · inc-001/ }).getAttribute('href')).toBe('/#/incidents/inc-001')
+})
+
+it('opens the field guide from the snake sighting and from the map', async () => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value(this: HTMLDialogElement) { this.setAttribute('open', '') } },
+    close: { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute('open') } },
+  })
+  render(<Cockpit />)
+  prepare()
+  click(/Start mission/)
+  wait(4000)
+  await settle()
+
+  click(/Field guide · Possible snake/)
+  expect(screen.getByRole('dialog', { name: 'Serpent aperçu' })).toBeTruthy()
+  click('Fermer le guide')
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Possible snake' })).toBeTruthy()
+
+  click('Open the field guide')
+  click('Petite coupure')
+  expect(screen.getByRole('heading', { name: 'Préparer le matériel' })).toBeTruthy()
+  fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('brings the mission panel into view on a phone when a robot is chosen', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 700px)' }))
+  render(<Cockpit />)
+  const scrollIntoView = vi.fn()
+  screen.getByRole('region', { name: 'Mission controls' }).scrollIntoView = scrollIntoView
+  click(/^CH2019, Camera scout/)
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+  expect(screen.getByText('−71 dBm')).toBeTruthy()
 })

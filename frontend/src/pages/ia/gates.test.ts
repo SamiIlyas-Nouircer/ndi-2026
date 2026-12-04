@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { McpOutcome } from '../../api'
-import { journey, STOPS, stopIndex, tally } from './gates'
+import { endsAt, journey, STOPS, stopIndex, tally } from './gates'
 
 const ALL: McpOutcome[] = [
   'ok',
@@ -45,5 +45,13 @@ describe('line of defense', () => {
     expect(tally('bouclier', counts)).toBe('1 signalée')
     expect(tally('humain', counts)).toBe('0 propositions')
     expect(tally('cockpit', counts)).toBe('5 abouties')
+  })
+
+  it('tells which requests a checkpoint stopped or flagged', () => {
+    expect(endsAt('refuse', 'cle')).toBe(true)
+    expect(endsAt('refuse', 'humain')).toBe(false)
+    expect(endsAt('injection_neutralisee', 'bouclier')).toBe(true)
+    expect(endsAt('injection_neutralisee', 'cockpit')).toBe(true)
+    expect(endsAt('ok', 'ia')).toBe(true)
   })
 })

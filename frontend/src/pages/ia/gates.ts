@@ -44,6 +44,12 @@ export const journey = (outcome: McpOutcome): Journey => JOURNEYS[outcome]
 
 export const stopIndex = (id: StopId) => STOPS.findIndex((s) => s.id === id)
 
+// Did a request with this outcome stop at (or get flagged by) this checkpoint? Everything left from « IA ».
+export function endsAt(outcome: McpOutcome, stop: StopId): boolean {
+  const j = JOURNEYS[outcome]
+  return stop === 'ia' || j.stop === stop || j.flagged === stop
+}
+
 // What each checkpoint counts, and how to say it (singular, plural).
 const COUNTED: Record<StopId, { outcomes: McpOutcome[]; words: [string, string] }> = {
   ia: { outcomes: Object.keys(JOURNEYS) as McpOutcome[], words: ['envoyée', 'envoyées'] },

@@ -142,6 +142,20 @@ export const edges: Edge[] = edgeDefs.map((def) => {
   return { ...def, points, offsets, length: offsets[offsets.length - 1] }
 })
 
+/** The three named routes from the camp, as other pages (the IA 3D world) draw them. */
+export type RouteId = 'access-road' | 'gravel-track' | 'dune-trail'
+const routeEdges: Record<RouteId, { name: string; edges: string[] }> = {
+  'access-road': { name: 'Main access road', edges: ['camp-road', 'access-1', 'access-2', 'access-3'] },
+  'gravel-track': { name: 'Gravel track', edges: ['camp-road', 'gravel-1', 'gravel-2', 'gravel-3', 'gravel-4'] },
+  'dune-trail': { name: 'Dune trail', edges: ['dune-1', 'dune-2'] },
+}
+export const routes = Object.fromEntries(Object.entries(routeEdges).map(([id, route]) => [id, {
+  name: route.name,
+  points: route.edges.flatMap((edgeId, index) => edges.find((edge) => edge.id === edgeId)!.points.slice(index ? 1 : 0)),
+}])) as Record<RouteId, { name: string; points: Coordinate[] }>
+export const canyon = places.canyon.at
+export const dune = places.dune.at
+
 /** Point at `metres` along an edge. */
 function pointOn(edge: Edge, metres: number): Coordinate {
   if (metres <= 0) return edge.points[0]

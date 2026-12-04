@@ -53,12 +53,13 @@ class McpEvent(BaseModel):
     outcome: Outcome
     duration_ms: int = 0
     detail: str | None = None
+    incident_id: str | None = None
     prev: str = GENESIS
     seal: str = ""
 
     def compute_seal(self) -> str:
         fields = [self.prev, self.id, self.at.isoformat(), self.name, self.caller, self.outcome]
-        fields += [self.duration_ms, self.detail or ""]
+        fields += [self.duration_ms, self.detail or "", self.incident_id or ""]
         return hashlib.sha256("|".join(map(str, fields)).encode()).hexdigest()
 
 
@@ -89,7 +90,14 @@ class ActivityLog:
         self._lock = threading.Lock()
 
     def add(
-        self, at: datetime, name: str, caller: str, outcome: Outcome, duration_ms: int = 0, detail: str | None = None
+        self,
+        at: datetime,
+        name: str,
+        caller: str,
+        outcome: Outcome,
+        duration_ms: int = 0,
+        detail: str | None = None,
+        incident_id: str | None = None,
     ) -> McpEvent:
         with self._lock:
             event = McpEvent(
@@ -100,6 +108,7 @@ class ActivityLog:
                 outcome=outcome,
                 duration_ms=duration_ms,
                 detail=detail,
+                incident_id=incident_id if incident_id and incident_id.startswith("inc-") else None,
                 prev=self._head,
             )
             event.seal = event.compute_seal()
@@ -120,6 +129,19 @@ class ActivityLog:
                 injections_neutralised=self._outcomes["injection_neutralisee"],
                 by_tool=dict(self._counts.most_common()),
                 by_outcome=dict(self._outcomes),
+                seal_head=self._head[:12],
+            )
+
+    def incident_snapshot(self, incident_id: str, limit: int = 30) -> McpActivity:
+        with self._lock:
+            events = [event for event in self._events if event.incident_id == incident_id][-limit:]
+            return McpActivity(
+                events=list(reversed(events)),
+                total_calls=len(events),
+                refusals=sum(event.outcome in REFUSALS for event in events),
+                injections_neutralised=sum(event.outcome == "injection_neutralisee" for event in events),
+                by_tool=dict(Counter(event.name for event in events).most_common()),
+                by_outcome=dict(Counter(event.outcome for event in events)),
                 seal_head=self._head[:12],
             )
 
@@ -157,9 +179,14 @@ def activity(
     request: Request,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
     after: Annotated[int, Query(ge=0)] = 0,
+    incident_id: Annotated[str | None, Query(min_length=4, max_length=40)] = None,
 ) -> McpActivity:
     """What assistants did lately (newest first). ``after`` = last event id already seen."""
-    feed = get_activity(request).snapshot(limit, after)
+    feed = (
+        get_activity(request).incident_snapshot(incident_id, limit)
+        if incident_id
+        else get_activity(request).snapshot(limit, after)
+    )
     if textmode.is_terminal(request):
         return textmode.text(render(feed))
     return feed
@@ -179,7 +206,10 @@ def export(request: Request) -> JSONResponse:
     log = get_activity(request)
     body = {
         "check": log.verify().model_dump(),
-        "rule": "seal = sha256('|'.join([prev, id, at, name, caller, outcome, duration_ms, detail or '']))",
+        "rule": (
+            "seal = sha256('|'.join([prev, id, at, name, caller, outcome, duration_ms, "
+            "detail or '', incident_id or '']))"
+        ),
         # ``at`` exactly as it was sealed (isoformat), so the file re-checks byte for byte.
         "events": [{**e.model_dump(mode="json"), "at": e.at.isoformat()} for e in log.export()],
     }

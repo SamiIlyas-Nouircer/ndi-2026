@@ -3,7 +3,7 @@
 // https://developers.google.com/maps/documentation/tile/satellite
 //
 // A Maps key is a browser key: restrict it to your domains and to the Map
-// Tiles API in the Google Cloud console. It comes from VITE_GOOGLE_MAPS_KEY at
+// Tiles API in the Google Cloud console. It comes from VITE_GOOGLE_MAPS_API_KEY at
 // build time, or is typed in the app and kept on this device only.
 
 const keyStorage = 'namib.googleMapsKey'
@@ -25,7 +25,8 @@ function write(name: string, value: string | null) {
 }
 
 export function configuredKey(): string {
-  return (import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined)?.trim() || read(keyStorage) || ''
+  const env = import.meta.env as Record<string, string | undefined>
+  return (env.VITE_GOOGLE_MAPS_API_KEY ?? env.VITE_GOOGLE_MAPS_KEY)?.trim() || read(keyStorage) || ''
 }
 
 export function saveKey(key: string) {

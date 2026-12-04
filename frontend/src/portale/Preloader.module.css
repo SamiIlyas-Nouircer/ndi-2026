@@ -1,0 +1,9 @@
+.preloader { position: absolute; inset: 0; }
+.wordmark { position: absolute; left: 50%; top: 50%; width: calc(1351 * var(--u)); transform: translate(-50%, -50%); opacity: 0.15; }
+.counter {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; color: var(--ink);
+  font-size: var(--counter-size); font-weight: 400; font-variant-numeric: tabular-nums; --lh: 1em;
+}
+@media (max-width: 1023px) {
+  .wordmark { width: calc(100% - 2 * var(--edge)); }
+}

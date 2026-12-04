@@ -1,19 +1,22 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { api, type McpEvent } from '../api'
 import { McpProposals } from '../components/McpProposals'
 import { usePoll } from '../usePoll'
-import { Desert } from './ia/Desert'
 import { HumanControls } from './ia/HumanControls'
-import { journey } from './ia/gates'
+import { endsAt, journey, STOPS, type StopId } from './ia/gates'
+import { palette } from './ia/palette'
 import './ia/ia.css'
 import { Ridge } from './ia/Ridge'
 import { localTime, namibHour, phase, windSeconds } from './ia/scene'
+import { World } from './ia/World'
 
 const CALLERS: Record<string, string> = {
   operateur: 'clé opérateur',
   lecteur: 'clé lecteur',
   anonyme: 'sans clé, mode démo',
   humain: 'décision humaine',
+  autotest: 'audit des défenses',
+  jury: 'clé jury',
   rediffusion: 'rediffusion de la démo',
   inconnu: 'clé invalide',
 }
@@ -32,6 +35,8 @@ const TOOLS_FR: Record<string, string> = {
   hq_summary: 'Lire la synthèse du QG Star Command.',
   get_vigilance: 'Lire la vigilance de l’explorateur (tests de réaction).',
   raise_alert: 'Proposer une alerte, que vous validez ou refusez ici.',
+  create_review_draft: 'Préparer une correction à valider depuis la fiche de l’incident.',
+  propose_duplicate_correction: 'Préparer cette même correction avec les preuves les plus récentes.',
   action_status: 'Suivre une de ses propositions.',
   cancel_action: 'Retirer une de ses propositions, jamais la valider.',
   search_logs: 'Chercher dans les logs pour diagnostiquer une panne.',
@@ -156,49 +161,162 @@ function useNamibHour(serverTime: string | undefined): number {
   return namibHour(serverTime ?? now)
 }
 
+const NO_EVENTS: McpEvent[] = []
+const TOUR_MS = 3600
+
+// The scene's clock can be taken in hand: drag the sun, move the slider, or play a whole day.
+function useSceneClock(real: number) {
+  const [manual, setManual] = useState<number | null>(null)
+  const [lapse, setLapse] = useState<number | null>(null)
+  const playing = lapse !== null
+  useEffect(() => {
+    if (!playing) return
+    const t = setInterval(() => setLapse((h) => (h === null || h >= 24 ? null : h + 0.12)), 100)
+    return () => clearInterval(t)
+  }, [playing])
+  const free = manual !== null || playing
+  return {
+    hour: manual ?? (lapse === null ? real : (real + lapse) % 24),
+    free,
+    scrub: (h: number) => {
+      setLapse(null)
+      setManual(((h % 24) + 24) % 24)
+    },
+    toggle: () => {
+      setManual(null)
+      setLapse(free ? null : 0)
+    },
+  }
+}
+
 // « IA qu'à demander »: every assistant request crosses the line of defense, in plain sight.
-export function Assistant() {
+export function Assistant({ tourMs = TOUR_MS }: { tourMs?: number }) {
   const { data: feed, error } = usePoll(api.mcpActivity, 2000)
   const { data: info, refresh: refreshInfo } = usePoll(api.mcpInfo, 5000)
   const { data: snap } = usePoll(api.cockpit, 10_000)
   const endpoint = `${location.origin}/mcp`
-  const hour = useNamibHour(snap?.time)
+  const clock = useSceneClock(useNamibHour(snap?.time))
+  const { hour } = clock
+  const [focus, setFocus] = useState<StopId | null>(null)
+  // The guided tour stops at each checkpoint in turn, a few seconds each, then goes home.
+  const [touring, setTouring] = useState(false)
+  const nextStop = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const endTour = () => {
+    clearTimeout(nextStop.current)
+    setTouring(false)
+  }
+  const visit = (i: number) => {
+    setFocus(STOPS[i]?.id ?? null)
+    if (i >= STOPS.length) return endTour()
+    nextStop.current = setTimeout(() => visit(i + 1), tourMs)
+  }
+  const toggleTour = () => {
+    if (touring) {
+      endTour()
+      return setFocus(null)
+    }
+    setTouring(true)
+    visit(0)
+  }
+  useEffect(() => () => clearTimeout(nextStop.current), [])
+  const choose = (stop: StopId | null) => {
+    endTour() // a person takes over
+    setFocus(stop)
+  }
+  const hero = useRef<HTMLElement>(null)
+  const drag = useRef<{ x: number; hour: number } | null>(null)
+  const colours = useMemo(() => palette(hour), [hour])
   const env = snap?.environment
-  const wind = { '--wind-s': `${windSeconds(env?.wind_kmh ?? 15)}s` } as CSSProperties
+
+  // Grab the sun (or the moon) and pull it across the sky to change the hour.
+  const grab = (e: PointerEvent<HTMLElement>) => {
+    if ((e.target as Element).closest('.sky-body')) drag.current = { x: e.clientX, hour }
+  }
+  const release = () => {
+    drag.current = null
+  }
+  // Parallax: the dunes shift in depth with the pointer (off when the device asks for less motion, in CSS).
+  const move = (e: PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    if (box.width <= 0) return
+    hero.current?.style.setProperty('--px', String(((e.clientX - box.left) / box.width) * 2 - 1))
+    if (drag.current) clock.scrub(drag.current.hour + ((e.clientX - drag.current.x) / box.width) * 32)
+  }
+
+  const events = feed?.events ?? []
+  const shown = focus ? events.filter((e) => endsAt(e.outcome, focus)) : events
+  const style = { ...colours.vars, '--wind-s': `${windSeconds(env?.wind_kmh ?? 15)}s` } as CSSProperties
 
   return (
-    <section className="ia-room" data-phase={phase(hour)} style={wind}>
-      <header className="ia-hero">
-        <Desert hour={hour} snap={snap} />
+    <section className="ia-room" data-phase={phase(hour)} data-sky={colours.sky} data-ground={colours.ground} style={style}>
+      <header
+        className="ia-hero"
+        ref={hero}
+        onPointerDown={grab}
+        onPointerMove={move}
+        onPointerUp={release}
+        onPointerLeave={release}
+      >
+        <World
+          hour={hour}
+          snap={snap}
+          colours={colours.vars}
+          night={colours.night}
+          events={feed?.events ?? NO_EVENTS}
+          cut={info?.link_active === false}
+          selected={focus}
+          onSelect={choose}
+        />
         <div className="ia-hero-text">
-          <div className="ia-head">
-            <h1>Liaison IA</h1>
-            {info && (
-              <p className={`ia-mode ${info.mode === 'dev' ? 'is-open' : ''}`}>
-                {info.mode === 'dev' ? 'Mode démo : lecture seule, sans clé' : 'Serveur sécurisé par clés'}
-              </p>
-            )}
+          <h1>Liaison IA</h1>
+          <div className="ia-card">
+            <ul className="ia-facts" aria-label="Le Namib en ce moment">
+              {info && (
+                <li className={`ia-mode ${info.mode === 'dev' ? 'is-open' : ''}`}>
+                  {info.mode === 'dev' ? 'Mode démo : lecture seule, sans clé' : 'Serveur sécurisé par clés'}
+                </li>
+              )}
+              <li>{clock.free ? `Aperçu à ${localTime(hour)}` : `Sesriem, ${localTime(hour)}`}</li>
+              {env && <li>{Math.round(env.air_temp_c)} °C</li>}
+              {env && <li>Vent {Math.round(env.wind_kmh)} km/h</li>}
+              {env?.sandstorm && <li className="is-storm">Tempête de sable</li>}
+              {snap && <li>{snap.vitals.activity === 'marche' ? "L'explorateur marche" : "L'explorateur est au camp"}</li>}
+            </ul>
+            <div className="ia-clock">
+              <label htmlFor="ia-hour">Faites glisser le soleil, ou ce curseur, pour voir le Namib à une autre heure</label>
+              <input
+                id="ia-hour"
+                type="range"
+                min="0"
+                max="24"
+                step="0.25"
+                value={hour}
+                aria-valuetext={localTime(hour)}
+                onInput={(e) => clock.scrub(Number((e.target as HTMLInputElement).value))}
+              />
+              <button type="button" className="ghost lapse" aria-pressed={clock.free} onClick={clock.toggle}>
+                {clock.free ? 'Revenir à l’heure réelle' : 'Voir 24 h en 20 s'}
+              </button>
+              <button type="button" className="tour" aria-pressed={touring} onClick={toggleTour}>
+                {touring ? 'Arrêter la visite' : 'Visite guidée des 7 contrôles'}
+              </button>
+            </div>
           </div>
-          <ul className="ia-facts" aria-label="Le Namib en ce moment">
-            <li>Sesriem, {localTime(hour)}</li>
-            {env && <li>{Math.round(env.air_temp_c)} °C</li>}
-            {env && <li>Vent {Math.round(env.wind_kmh)} km/h</li>}
-            {env?.sandstorm && <li className="is-storm">Tempête de sable</li>}
-            {snap && <li>{snap.vitals.activity === 'marche' ? "L'explorateur marche" : "L'explorateur est au camp"}</li>}
-          </ul>
-          <p className="ia-lede">
-            Une IA peut lire le cockpit et proposer des alertes. Chaque demande suit cette piste de contrôles, et
-            rien ne s'écrit sans votre clic sur « Valider ».
-          </p>
         </div>
       </header>
 
       <div className="ia-trail">
+        <p className="ia-lede">
+          Une IA peut lire le cockpit et proposer des alertes. Chaque demande suit cette piste de contrôles, et rien
+          ne s'écrit sans votre clic sur « Valider ».
+        </p>
         {error && <p className="error">Liaison interrompue : {error}</p>}
         <Ridge
-          latest={feed?.events[0] ?? null}
+          latest={events[0] ?? null}
           byOutcome={feed?.by_outcome ?? {}}
           cut={info?.link_active === false}
+          selected={focus}
+          onSelect={choose}
         />
       </div>
 
@@ -212,14 +330,26 @@ export function Assistant() {
       />
 
       <div className="ia-columns">
-        <section aria-labelledby="ia-journal">
-          <h2 id="ia-journal">Journal</h2>
+        <section className="logbook" aria-labelledby="ia-journal">
+          <h2 id="ia-journal">Journal de bord</h2>
+          {focus && (
+            <p className="ia-filter">
+              Contrôle « {STOPS.find((s) => s.id === focus)?.label} » uniquement.{' '}
+              <button type="button" className="ghost" onClick={() => setFocus(null)}>
+                Tout afficher
+              </button>
+            </p>
+          )}
           <ol className="ia-log" aria-live="polite" aria-busy={!feed}>
-            {feed?.events.map((e) => (
+            {shown.map((e) => (
               <LogLine key={e.id} e={e} />
             ))}
           </ol>
-          {feed && feed.events.length === 0 && <p className="muted">Le journal se remplit dès qu'une IA se connecte.</p>}
+          {feed && shown.length === 0 && (
+            <p className="muted">
+              {focus ? 'Aucune demande ne s’est arrêtée à ce contrôle.' : "Le journal se remplit dès qu'une IA se connecte."}
+            </p>
+          )}
         </section>
 
         <section aria-labelledby="ia-outils">

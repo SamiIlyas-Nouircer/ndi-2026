@@ -55,9 +55,13 @@ jobs:
           path: frontend/coverage/lcov.info
       - run: npm run build
 
+  # Required check on main: a PR merges only if its SonarCloud Quality Gate is green
+  # (défi TPS). Scope and exclusions mirror the Toyota scan of main; test files
+  # are classified by sonar-project.properties, shared with that scan.
   sonar-pr:
     name: SonarCloud PR Gate
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    # PRs into develop are gated too, so issues are caught before they reach main.
+    if: github.event_name == 'pull_request' && (github.base_ref == 'main' || github.base_ref == 'develop')
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -87,8 +91,8 @@ jobs:
             -Dsonar.organization=ndi-2026-khaliha-ala-claude
             -Dsonar.projectKey=ndi-2026-khaliha-ala-claude_ndi-2026
             -Dsonar.sources=.
-            -Dsonar.tests=backend/tests,frontend/src
-            -Dsonar.test.inclusions=backend/tests/**/*,frontend/src/test/**/*,frontend/src/**/*.test.ts,frontend/src/**/*.test.tsx
+            -Dsonar.exclusions=**/*.min.js,**/vendor/**,**/dist/**,**/node_modules/**,coverage-artifacts/**,**/dto/**,**/entity/**,**/model/**
+            -Dsonar.coverage.exclusions=**/*.test.*,**/*.spec.*,**/test/**,**/tests/**,coverage-artifacts/**,**/dto/**,**/entity/**,**/model/**
             -Dsonar.python.version=3.12
             -Dsonar.python.coverage.reportPaths=${{ runner.temp }}/sonar-reports/coverage-backend/coverage.xml
             -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/sonar-reports/coverage-frontend/lcov.info
