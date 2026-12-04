@@ -185,6 +185,17 @@ describe('<Portale />', () => {
     await waitFor(() => expect(location.hash).toBe('#/bodyhealth'))
   })
 
+  it('opens the Pingu game from the nav', async () => {
+    media({ reduce: true })
+    location.hash = ''
+    render(<Portale />)
+    await introDone()
+    const pingu = screen.getByRole('link', { name: 'Pingu' })
+    expect(pingu.getAttribute('href')).toBe('#/game')
+    expect(fireEvent.click(pingu)).toBe(false)
+    await waitFor(() => expect(location.hash).toBe('#/game'))
+  })
+
   it('still plays the intro when the photos fail', async () => {
     load.urls = [null, null]
     render(<Portale />)
