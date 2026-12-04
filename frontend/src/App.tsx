@@ -107,6 +107,17 @@ export default function App() {
     )
   }
 
+  if (route.route === 'game') {
+    // Full-screen: the game turns this route's own page into the level. No .enter motion:
+    // the engine measures the page when it starts, so it must not be mid-animation.
+    return (
+      <Suspense fallback={<main aria-busy="true">Chargement du jeu…</main>}>
+        <PortalOut />
+        <PinguGame />
+      </Suspense>
+    )
+  }
+
   if (route.route === 'incidents') {
     return (
       <>
