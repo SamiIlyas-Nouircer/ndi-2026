@@ -7,6 +7,7 @@ const LINKS: [string, string][] = [
   ['Santé', '#/bodyhealth'],
   ['Check-list', '#/checklist'],
   ['QG', '#/hq'],
+  ['Pingu', '#/game'],
 ]
 
 // Fixed header: logo, glass link pill (« Mission » active over the photo, « Copilote » on the
