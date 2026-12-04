@@ -313,3 +313,87 @@
 @media (max-width: 700px) {
   .namib-relief-tools { top: 61px; }
 }
+
+.namib-mission-warning {
+  display: grid; gap: 8px; margin: 0 0 14px; padding: 12px;
+  border: 1px solid #e1af57; border-radius: 12px; background: #fff2d7; color: #5f370d;
+}
+.namib-mission-warning div { display: flex; flex-wrap: wrap; gap: 6px; }
+.namib-mission-warning button { min-height: 44px; margin: 0; }
+.namib-panel--health { left: auto; right: 22px; top: 84px; width: min(46%, 560px); }
+.namib-mission-vitals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.namib-mission-vitals div { padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--sage); }
+.namib-mission-vitals div[data-status='warning'] { background: #fff2d7; }
+.namib-mission-vitals dt { font-size: 12px; }
+.namib-mission-vitals dd { margin: 2px 0 0; font-weight: 800; }
+.namib .namib-health-anatomy {
+  --sky: var(--pine); --fg: var(--pine); --panel: var(--paper);
+  min-height: 0; background: transparent; font-family: inherit;
+}
+.namib-mission-health > a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 700px) {
+  .namib-map-shell { height: 65dvh; max-height: none; }
+  .namib-panel--health { top: auto; right: auto; width: auto; }
+}
+
+.namib .namib-mobile-deck, .namib .namib-sheet-toggle { display: none; }
+@media (min-width: 701px) {
+  .namib .is-health-sheet { background: var(--paper); }
+  .namib .is-health-sheet > .namib-map-shell { right: calc(min(46%, 560px) + 32px); }
+  .namib-panel--health { max-height: calc(100% - 105px); }
+}
+
+@media (max-width: 700px) {
+  .namib .namib-mobile-deck {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+    position: sticky; bottom: 0; z-index: 650; order: 3;
+    padding: 5px 8px max(5px, env(safe-area-inset-bottom));
+    background: var(--paper); border-top: 1px solid var(--line);
+  }
+  .namib-mobile-deck button, .namib-mobile-deck summary, .namib-mobile-deck a {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    min-height: 44px; padding: 4px 6px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--pine); font-weight: 750; font-size: 13px;
+    text-decoration: none; cursor: pointer;
+  }
+  .namib-mobile-deck button[aria-pressed='true'] { background: var(--sage); }
+  .namib-mobile-deck details[open] {
+    position: absolute; right: 8px; bottom: 6px; padding: 4px 8px; min-width: 142px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+    box-shadow: 0 5px 18px #20342028;
+  }
+  .namib-mobile-deck details[open] summary { border-bottom: 1px solid var(--line); }
+  .namib-mobile-deck details button, .namib-mobile-deck details a { width: 100%; }
+  .namib .namib-sheet-toggle {
+    display: flex; min-height: 46px; justify-content: space-between; align-items: center;
+    gap: 8px; width: 100%; padding: 7px 12px; border: 0; border-radius: 10px;
+    background: var(--sage); color: var(--pine); font-weight: 800;
+  }
+  .namib .namib-sheet-toggle.is-warning { background: #fff2d7; color: #5f370d; }
+  .namib .namib-panel { padding: 8px 12px; }
+  .namib-sheet-details { padding: 10px 4px; }
+  .namib-panel:not(.is-sheet-open) .namib-sheet-details { display: none; }
+  .namib-workspace:not(.is-robot-sheet) .namib-fleet { display: none; }
+  .namib .namib-map-tools .namib-guide-launch,
+  .namib .namib-map-tools .namib-map-expand { display: none; }
+  .namib .namib-map-destination { min-height: 44px; margin: 4px 10px; }
+}
+
+.namib-map-secondary-tools { display: grid; gap: 6px; }
+.namib-map-tools .namib-map-tool-toggle { display: none; }
+@media (max-width: 700px) {
+  .namib-map-shell { height: max(65dvh, calc(100dvh - 233px)); }
+  .namib-map-tools .namib-map-tool-toggle { display: grid; }
+  .namib-map-secondary-tools:not(.is-open) { display: none; }
+}
+
+.namib-line-sample.is-scanned { background: repeating-linear-gradient(90deg, #167858 0 5px, transparent 5px 8px); }
+
+.namib-critical-mission {
+  margin: auto; width: min(440px, calc(100% - 28px)); padding: 20px;
+  border: 2px solid #a43224; border-radius: 15px;
+  color: #3b211b; background: #fff8ee;
+}
+.namib-critical-mission::backdrop { background: #27160dcc; }
+.namib-critical-mission h2 { color: #a43224; margin: 0 0 12px; }
+.namib .namib-critical-mission .namib-primary { background: #a43224; }

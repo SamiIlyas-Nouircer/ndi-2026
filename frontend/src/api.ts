@@ -156,6 +156,48 @@ export type BodyHistoryPoint = {
   resp_rate?: number | null
   risk: BodyRisk
 }
+export type MissionPosition = [number, number]
+export type MissionSource = 'CH2019' | 'QrX16' | 'wearable'
+export type MissionEvent = {
+  id: string
+  kind: 'wildlife' | 'duplicate' | 'link_lost' | 'link_restored' | 'hydration' | 'hydration_recovered' | 'sos'
+  source: MissionSource
+  observed_at: string
+  received_at: string
+  position: MissionPosition
+  explorer_position: MissionPosition | null
+  evidence_id: string | null
+  measurement_pct: number | null
+  severity: 'warning' | 'critical' | null
+  incident_id: string | null
+  related_event_id: string | null
+  acknowledged_at: string | null
+  hq_acknowledged_at: string | null
+}
+type MissionDevice<T> = {
+  reading: { position: MissionPosition; observed_at: string; reading: T }
+  received_at: string
+  age_seconds: number
+  stale: boolean
+}
+type MissionRobotReading = { battery_pct: number; signal_dbm: number; water_l: number | null }
+type MissionWearableReading = { heart_rate_bpm: number; body_temp_c: number; hydration_pct: number; spo2_pct: number }
+export type MissionView = {
+  run_id: string
+  mode: 'simulation'
+  scenario: 'standard' | 'critical'
+  status: 'running' | 'paused' | 'complete'
+  elapsed_seconds: number
+  duration_seconds: number
+  track: MissionPosition[]
+  devices: {
+    CH2019?: MissionDevice<MissionRobotReading>
+    QrX16?: MissionDevice<MissionRobotReading>
+    wearable?: MissionDevice<MissionWearableReading>
+  }
+  events: MissionEvent[]
+  health: Pick<BodyHealth, 'metrics' | 'risk' | 'zones'> | null
+}
 export type SensorIn = { connected: boolean; missing: MetricId[] }
 export type Incident = {
   id: string
@@ -455,6 +497,13 @@ export const api = {
   ackSos: (id: string) => post<Sos>(`/api/bodyhealth/sos/${encodeURIComponent(id)}/ack`),
 
   hq: () => req<HQSummary>('/api/hq/summary'),
+  mission: () => req<MissionView | null>('/api/mission', { cache: 'no-store' }),
+  startMission: (scenario: MissionView['scenario'] = 'standard') => post<MissionView>(`/api/mission/start?scenario=${scenario}`),
+  pauseMission: (paused: boolean) => post<MissionView>(`/api/mission/pause?paused=${paused}`),
+  resetMission: () => req<null>('/api/mission', { method: 'DELETE' }),
+  acknowledgeMissionEvent: (id: string) => post<MissionEvent>(`/api/mission/events/${encodeURIComponent(id)}/ack`),
+  acknowledgeMissionHQ: (id: string) => post<MissionEvent>(`/api/mission/events/${encodeURIComponent(id)}/ack-hq`),
+  sendMissionSOS: (id: string) => post<MissionEvent>(`/api/mission/events/${encodeURIComponent(id)}/sos`),
   escapeRecord: () => req<EscapeRecord | null>('/api/escape/record'),
   escapeStart: () => post<EscapeGame>('/api/escape/games'),
   escapeGame: (id: string, signal?: AbortSignal) =>

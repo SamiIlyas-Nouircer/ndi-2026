@@ -76,4 +76,13 @@ describe('alarm', () => {
     ;(await load())('critical')
     expect(navigator.vibrate).toHaveBeenCalled()
   })
+
+  it('keeps vibration available when audio resume is rejected', async () => {
+    vi.stubGlobal('AudioContext', class extends FakeAudio {
+      resume = vi.fn(async () => { throw new Error('autoplay blocked') })
+    })
+    ;(await load())('warning')
+    await Promise.resolve()
+    expect(navigator.vibrate).toHaveBeenLastCalledWith([200])
+  })
 })

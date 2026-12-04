@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { incidentView, serveApi } from './test/fixtures'
+import { hydrationWarning, incidentView, serveApi } from './test/fixtures'
 import { mockFetch } from './test/fetch'
 
 // The optional intro needs what jsdom lacks; its photos are not fetched here.
@@ -119,6 +119,36 @@ describe('<App />', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
     expect(await screen.findByRole('heading', { level: 1, name: 'Check-list' })).toBeTruthy()
+  })
+
+  it('keeps the shared QG journal usable while an unrelated cockpit alert exists', async () => {
+    let hqAcknowledged = false
+    let firstAck = true
+    const request = mockFetch((url) => {
+      if (url.endsWith('/ack-hq')) {
+        if (firstAck) {
+          firstAck = false
+          return { status: 503 }
+        }
+        hqAcknowledged = true
+        return { body: hydrationWarning }
+      }
+      if (url === '/api/mission') return { body: {
+        run_id: 'sesriem-run', status: 'running', devices: {},
+        events: [{ ...hydrationWarning, hq_acknowledged_at: hqAcknowledged ? hydrationWarning.received_at : null }],
+      } }
+      if (url.startsWith('/api/alerts')) return { body: [{ id: 1, severity: 'critical', message: 'Alerte de l’ancien cockpit' }] }
+      return { status: 404 }
+    })
+    location.hash = '#/hq'
+    render(<App />)
+    expect(await screen.findByText('Position de la source -24.50105, 15.78797 · 55 %')).toBeTruthy()
+    expect(screen.getByText(hydrationWarning.id)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Accuser réception' }))
+    expect(await screen.findByText(/Accusé de réception indisponible/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Accuser réception' }))
+    expect(await screen.findByText(/Accusé par le QG/)).toBeTruthy()
+    expect(request.mock.calls.some(([url]) => String(url).startsWith('/api/alerts'))).toBe(false)
   })
 
   it('passes incident IDs, shows malformed links, and handles unknown incidents', async () => {
