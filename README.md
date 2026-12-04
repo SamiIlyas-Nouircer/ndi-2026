@@ -35,6 +35,10 @@ Doc interactive de l'API : http://localhost:8080/docs
   racine (plan free, branche `main`) et demande les secrets (`NAMIB_*`, `OPENWEATHER_API_KEY`).
   `NAMIB_MCP_ALLOWED_ORIGINS` = l'URL Pages. Le service s'endort après 15 min sans visite
   (~30 s de réveil, état en mémoire remis à zéro) : l'ouvrir une minute avant la démo.
+- **Front sur Pages** (projet `ndi-2026`, https://ndi-2026.pages.dev, envoi direct) : `make pages`
+  construit le front et le publie avec `functions/`. Variables du projet (tableau de bord Pages) :
+  `BACKEND` = URL Render (ex. `https://ndi-2026.onrender.com`), et `VITE_GOOGLE_MAPS_API_KEY`
+  dans `frontend/.env.local` au moment du build si besoin. `functions/_middleware.ts` relaie `/api` et `/mcp` vers Render.
 
 ### Fonds de carte
 
