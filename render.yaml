@@ -1,0 +1,25 @@
+# Render blueprint (New → Blueprint): the root Dockerfile (front + API) on the free plan.
+# The front is also served by Cloudflare Pages, which proxies /api and /mcp here
+# (functions/_middleware.ts, BACKEND = this service's URL).
+services:
+  - type: web
+    name: ndi-2026
+    runtime: docker
+    plan: free # sleeps after 15 min idle; in-memory state resets on wake / deploy
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass # redeploy on push to main once GitHub checks are green
+    envVars:
+      # Pages URL, e.g. https://ndi-2026.pages.dev: the proxy keeps the browser's Origin
+      - key: NAMIB_MCP_ALLOWED_ORIGINS
+        sync: false
+      - key: NAMIB_MCP_READER_TOKEN
+        sync: false
+      - key: NAMIB_MCP_OPERATOR_TOKEN
+        sync: false
+      - key: NAMIB_COCKPIT_PIN
+        sync: false
+      - key: OPENWEATHER_API_KEY
+        sync: false
