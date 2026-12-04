@@ -39,6 +39,9 @@ Doc interactive de l'API : http://localhost:8080/docs
   construit le front et le publie avec `functions/`. Variables du projet (tableau de bord Pages) :
   `BACKEND` = URL Render (ex. `https://ndi-2026.onrender.com`), et `VITE_GOOGLE_MAPS_API_KEY`
   dans `frontend/.env.local` au moment du build si besoin. `functions/_middleware.ts` relaie `/api` et `/mcp` vers Render.
+- **Déploiement automatique** : à chaque push sur `main`, une fois la CI verte, Render se redéploie
+  (`autoDeployTrigger: checksPass`) et le job `pages` de la CI publie le front
+  (secrets GitHub `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID`). `make pages` reste possible à la main.
 
 ### Fonds de carte
 
