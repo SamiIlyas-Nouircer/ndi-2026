@@ -1,4 +1,4 @@
-.PHONY: lock setup dev api web build test cover lint fmt docker size run clean
+.PHONY: lock setup dev api web build test cover lint fmt docker size run clean pages
 
 PY := backend/.venv/bin/python
 
@@ -46,6 +46,10 @@ lint:
 
 fmt:
 	cd backend && .venv/bin/ruff format . && .venv/bin/ruff check --fix .
+
+# Cloudflare Pages (direct upload, run from the root so functions/ is bundled too)
+pages: build
+	npx -y wrangler@4 pages deploy backend/web/dist --project-name ndi-2026 --branch main
 
 docker:
 	docker build -t ndi-2026 .
