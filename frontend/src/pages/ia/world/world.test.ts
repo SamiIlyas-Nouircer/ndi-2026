@@ -20,6 +20,10 @@ describe('the model shares the map of the mission', () => {
     expect(SITES.canyon[1]).toBeCloseTo(3.5, 1)
   })
 
+  it('keeps the three routes of the model immutable', () => {
+    expect(Object.isFrozen(ROUTES)).toBe(true)
+  })
+
   it('keeps the three routes of the map, from the camp to their destination', () => {
     expect(Object.keys(ROUTES).sort()).toEqual(Object.keys(routes).sort())
     for (const points of Object.values(ROUTES)) expect(points[0]).toEqual([0, 0])

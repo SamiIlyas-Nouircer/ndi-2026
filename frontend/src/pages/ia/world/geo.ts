@@ -18,10 +18,24 @@ export const RIGHT: Spot = [-0.519, -0.854]
 export const AWAY: Spot = [-0.854, 0.519]
 export const stage = (right: number, away: number): Spot => [right * RIGHT[0] + away * AWAY[0], right * RIGHT[1] + away * AWAY[1]]
 
+// The routes never change once built: their segment lengths are measured once,
+// not at every animation frame.
+const METRICS = new WeakMap<Spot[], { segments: number[]; total: number }>()
+
+function metrics(points: Spot[]) {
+  let found = METRICS.get(points)
+  if (!found) {
+    const segments = points.slice(1).map(([x, z], i) => Math.hypot(x - points[i][0], z - points[i][1]))
+    found = { segments, total: segments.reduce((a, b) => a + b, 0) }
+    METRICS.set(points, found)
+  }
+  return found
+}
+
 // A point part of the way along a path (0 at its start, 1 at its end), and the way it heads.
 export function along(points: Spot[], part: number): { at: Spot; heading: Spot } {
-  const lengths = points.slice(1).map(([x, z], i) => Math.hypot(x - points[i][0], z - points[i][1]))
-  let left = Math.min(1, Math.max(0, part)) * lengths.reduce((a, b) => a + b, 0)
+  const { segments: lengths, total } = metrics(points)
+  let left = Math.min(1, Math.max(0, part)) * total
   let i = 0
   while (i < lengths.length - 1 && left > lengths[i]) left -= lengths[i++]
   const [ax, az] = points[i]
