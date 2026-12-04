@@ -69,6 +69,7 @@ export function MissionMap(props: MissionMapProps) {
   const [following, setFollowing] = useState(false)
   const [basemap, setBasemap] = useState<'satellite' | 'streets'>('satellite')
   const [expanded, setExpanded] = useState(false)
+  const [mapToolsOpen, setMapToolsOpen] = useState(false)
   const [googleMode, setGoogleMode] = useState<'satellite' | 'relief' | null>(null)
   const [googleReady, setGoogleReady] = useState(false)
   const [googleError, setGoogleError] = useState<'satellite' | 'relief' | null>(null)
@@ -422,17 +423,21 @@ export function MissionMap(props: MissionMapProps) {
       <div className="namib-map-tools" aria-label="Map controls">
         {props.onGuide && <button type="button" className="namib-guide-launch" onClick={props.onGuide}
           aria-label="Ouvrir le guide de terrain" lang="fr"><Icon name="book" size={18} /> Guide</button>}
-        <button type="button" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(true)}><Icon name="plus" /></button>
-        <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(false)}><Icon name="minus" /></button>
+        <button type="button" className="namib-map-tool-toggle" aria-label="Réglages de la carte" aria-expanded={mapToolsOpen}
+          aria-controls="namib-map-secondary-tools" onClick={() => setMapToolsOpen(!mapToolsOpen)}><Icon name="plus" /></button>
+        <div className={`namib-map-secondary-tools${mapToolsOpen ? ' is-open' : ''}`} id="namib-map-secondary-tools">
+          <button type="button" title="Zoom in" aria-label="Zoom in" onClick={() => zoom(true)}><Icon name="plus" /></button>
+          <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => zoom(false)}><Icon name="minus" /></button>
+          {props.canFollow && (googleMode !== 'relief' || reliefPicking) && (
+            <button type="button" title="Follow explorer" aria-label="Follow explorer" aria-pressed={following} onClick={toggleFollow}><Icon name="locate" /></button>
+          )}
+        </div>
         <button type="button" title="Recenter on route" aria-label="Recenter on route" onClick={() => {
           cameraMoved.current = false
           setFollowing(false)
           if (remoteVisible) activeGoogleControls()?.frame()
           else frameRoute()
         }}><Icon name="map" /></button>
-        {props.canFollow && (googleMode !== 'relief' || reliefPicking) && (
-          <button type="button" title="Follow explorer" aria-label="Follow explorer" aria-pressed={following} onClick={toggleFollow}><Icon name="locate" /></button>
-        )}
         <button type="button" className="namib-map-expand" aria-label={expanded ? 'Shrink map' : 'Expand map'} aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>
           <Icon name={expanded ? 'collapse' : 'expand'} />
         </button>

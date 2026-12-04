@@ -335,3 +335,53 @@
   .namib-map-shell { height: 65dvh; max-height: none; }
   .namib-panel--health { top: auto; right: auto; width: auto; }
 }
+
+.namib .namib-mobile-deck, .namib .namib-sheet-toggle { display: none; }
+@media (min-width: 701px) {
+  .namib .is-health-sheet { background: var(--paper); }
+  .namib .is-health-sheet > .namib-map-shell { right: min(48%, 580px); }
+  .namib-panel--health { max-height: calc(100% - 105px); }
+}
+
+@media (max-width: 700px) {
+  .namib .namib-mobile-deck {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+    position: sticky; bottom: 0; z-index: 650; order: 3;
+    padding: 5px 8px max(5px, env(safe-area-inset-bottom));
+    background: var(--paper); border-top: 1px solid var(--line);
+  }
+  .namib-mobile-deck button, .namib-mobile-deck summary, .namib-mobile-deck a {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    min-height: 44px; padding: 4px 6px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--pine); font-weight: 750; font-size: 13px;
+    text-decoration: none; cursor: pointer;
+  }
+  .namib-mobile-deck button[aria-pressed='true'] { background: var(--sage); }
+  .namib-mobile-deck details[open] {
+    position: absolute; right: 8px; bottom: 6px; padding: 4px 8px; min-width: 142px;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+    box-shadow: 0 5px 18px #20342028;
+  }
+  .namib-mobile-deck details[open] summary { border-bottom: 1px solid var(--line); }
+  .namib-mobile-deck details button, .namib-mobile-deck details a { width: 100%; }
+  .namib .namib-sheet-toggle {
+    display: flex; min-height: 46px; justify-content: space-between; align-items: center;
+    gap: 8px; width: 100%; padding: 7px 12px; border: 0; border-radius: 10px;
+    background: var(--sage); color: var(--pine); font-weight: 800;
+  }
+  .namib .namib-panel { padding: 8px 12px; }
+  .namib-sheet-details { padding: 10px 4px; }
+  .namib-panel:not(.is-sheet-open) .namib-sheet-details { display: none; }
+  .namib-workspace:not(.is-robot-sheet) .namib-fleet { display: none; }
+  .namib .namib-map-tools .namib-guide-launch,
+  .namib .namib-map-tools .namib-map-expand { display: none; }
+  .namib .namib-map-destination { min-height: 44px; margin: 4px 10px; }
+}
+
+.namib-map-secondary-tools { display: grid; gap: 6px; }
+.namib-map-tools .namib-map-tool-toggle { display: none; }
+@media (max-width: 700px) {
+  .namib-map-shell { height: max(65dvh, calc(100dvh - 233px)); }
+  .namib-map-tools .namib-map-tool-toggle { display: grid; }
+  .namib-map-secondary-tools:not(.is-open) { display: none; }
+}

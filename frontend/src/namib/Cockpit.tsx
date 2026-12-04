@@ -59,6 +59,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const [now, setNow] = useState(Date.now)
   const [checked, setChecked] = useState([false, false, false])
   const [guide, setGuide] = useState<GuideId | 'index' | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
   const [view, setView] = useState<'field' | 'base'>('field')
   const [replay, setReplay] = useState(initialReplay)
   const [incidentView, setIncidentView] = useState<IncidentView | null>(null)
@@ -189,8 +190,14 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   }
 
   function openPanel(next: Panel) {
+    setSheetOpen(true)
     setRoverDraft(null)
     setReplay((state) => ({ ...state, panel: next }))
+  }
+
+  function openFieldDetails(next: Panel) {
+    openPanel(next)
+    showOnPhone('namib-controls')
   }
 
   function selectDestination(next: Destination) {
@@ -234,6 +241,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
     setPickError(!result)
     if (!result) return
     setPlanned(result)
+    setSheetOpen(true)
     setOption(0)
     setPicking(false)
     setChecked((current) => [current[0], current[1], false])
@@ -280,23 +288,42 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
         </nav>
         <span className="namib-sim"><span /> Simulation</span>
       </header>
-      <main className="namib-workspace" id="main">
+      <main className={`namib-workspace${selectedRobot && sheetOpen ? ' is-robot-sheet' : ''}${panel === 'explorer' && demo?.health ? ' is-health-sheet' : ''}`} id="main">
         <MissionMap route={missionTrack} positions={positions} reported={reported} alternateVisible={panel === 'preview'}
           elapsed={elapsed} playing={playing || anyRoverMoving} canFollow={view === 'field' && panel !== 'incident' && panel !== 'preview' && !arrived}
           selectedActor={panel === 'explorer' || panel === 'CH2019' || panel === 'QrX16' ? panel : null}
           comparisonTrack={comparisonTrack}
           destinationPin={planned?.position} picker={picker} roverTarget={roverTarget} patrolRadius={radius}
-          discovered={discovered} onHazards={() => { openPanel('hazards'); showOnPhone('namib-controls') }}
+          discovered={discovered} onHazards={() => openFieldDetails('hazards')}
           onPickDestination={!demo && panel === 'mission' && view === 'field' && !started ? toggleDestinationPicker : undefined}
           onDestination={selectMapPoint} destinationError={pickError}
-          onActor={openPanel} onObservation={() => openPanel('incident')} onGuide={() => setGuide('index')} />
+          onActor={openFieldDetails} onObservation={() => openFieldDetails('incident')} onGuide={() => setGuide('index')} />
+
+        <nav className="namib-mobile-deck" aria-label="Navigation de terrain" lang="fr">
+          <button type="button" aria-pressed={!sheetOpen} onClick={() => {
+            setSheetOpen(false)
+            showOnPhone('namib-expedition-map')
+          }}><Icon name="map" size={17} /> Carte</button>
+          <button type="button" aria-pressed={sheetOpen && panel === 'explorer'}
+            onClick={() => openFieldDetails('explorer')}><Icon name="heart" size={17} /> Santé</button>
+          <button type="button" aria-pressed={sheetOpen && !!selectedRobot}
+            onClick={() => openFieldDetails(selectedRobot?.id ?? 'CH2019')}><Icon name="radio" size={17} /> Robots</button>
+          <details>
+            <summary>Plus</summary>
+            <button type="button" onClick={(event) => {
+              event.currentTarget.closest('details')?.removeAttribute('open')
+              setGuide('index')
+            }}>Guide de terrain</button>
+            <a href="#/hq">Star Command</a>
+          </details>
+        </nav>
 
         <div className="namib-fleet" aria-label="Robot fleet">
           {robots.map((robot) => {
             const device = demo?.devices[robot.id]
             const battery = device?.reading.reading.battery_pct ?? robot.battery - (started ? 1 : 0)
             return (
-            <button key={robot.id} type="button" onClick={() => { openPanel(robot.id); showOnPhone('namib-controls') }} aria-pressed={panel === robot.id}
+            <button key={robot.id} type="button" onClick={() => openFieldDetails(robot.id)} aria-pressed={panel === robot.id}
               aria-label={`${robot.id}, ${robot.name}, ${battery} percent battery`}>
               <span className={`namib-fleet-art namib-actor--${robot.id}`} aria-hidden="true" />
               <span className="namib-fleet-id"><strong>{robot.id}</strong><small>{robot.name}</small></span>
@@ -305,8 +332,17 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
           )})}
         </div>
 
-        <section className={`namib-panel${panel === 'explorer' && demo?.health ? ' namib-panel--health' : ''}`}
+        <section className={`namib-panel${panel === 'explorer' && demo?.health ? ' namib-panel--health' : ''}${sheetOpen ? ' is-sheet-open' : ''}`}
           id="namib-controls" tabIndex={-1} aria-label="Mission controls">
+          <button className="namib-sheet-toggle" type="button" lang="fr" aria-expanded={sheetOpen} aria-controls="namib-sheet-details"
+            onClick={() => {
+              if (sheetOpen) setSheetOpen(false)
+              else openPanel('mission')
+            }}>
+            <span>{warning && !sheetOpen ? 'Hydratation basse' : destinationName}</span>
+            <span>{sheetOpen ? 'Réduire' : 'Mission'}</span>
+          </button>
+          <div className="namib-sheet-details" id="namib-sheet-details">
           {warning && <div className="namib-mission-warning" lang="fr">
             <p role="alert"><strong>{missionEventTitle(warning)}</strong> · Bracelet · {warning.measurement_pct} %</p>
             <div>
@@ -581,8 +617,10 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                 <div><span>Progress</span><strong>{progress}%</strong></div>
                 <div><span>Position</span><strong>{positions.explorer.map((value) => value.toFixed(4)).join(', ')}</strong></div>
               </div>
+              <a className="namib-secondary" href="#/bodyhealth">Ouvrir bodyHealth</a>
             </>
           ))}
+          </div>
         </section>
         <div className="namib-live" role="status">{reported ? 'CH2019 reported a possible snake. The sighting is unconfirmed.' : ''}</div>
       </main>
