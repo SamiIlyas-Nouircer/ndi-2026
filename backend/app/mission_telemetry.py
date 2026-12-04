@@ -215,9 +215,9 @@ class MissionRun:
         if previous and previous.stale:
             self.event("link_restored", packet, received_at)
         if isinstance(packet, WearablePacket):
-            metrics = bodyhealth.assess(packet.reading.vitals())
+            metrics = bodyhealth.assess_vitals(packet.reading.vitals())
             self.health = MissionHealth(
-                metrics=tuple(metrics), risk=bodyhealth.overall_risk(metrics), zones=bodyhealth.zones(metrics)
+                metrics=tuple(metrics), risk=bodyhealth.overall_risk(metrics), zones=bodyhealth.compute_zones(metrics)
             )
             hydration = next(metric for metric in metrics if metric.id == "hydration")
             severity = hydration.status if hydration.status in ("warning", "critical") else None

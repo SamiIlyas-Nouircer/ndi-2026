@@ -3,10 +3,17 @@ import type { BodyHealth } from '../api'
 import { Icon } from './Icon'
 import { RISK_LABEL, coords } from './labels'
 
-type Props = { data: BodyHealth; live: boolean; sending: boolean; onSos: () => void }
+type Props = {
+  data: BodyHealth
+  live: boolean
+  streamMode: 'sse' | 'polling'
+  sending: boolean
+  onOpenReport: () => void
+  onSos: () => void
+}
 
-// BodyGuard's sticky header: brand + explorer, link & risk pills, clock, immediate SOS.
-export function HeaderBar({ data, live, sending, onSos }: Props) {
+// BODYGUARD sticky header: logo, SSE live indicator, explorer sector/GPS, link & risk badges, clock, + Report, SOS.
+export function HeaderBar({ data, live, streamMode, sending, onOpenReport, onSos }: Props) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000)
@@ -19,6 +26,8 @@ export function HeaderBar({ data, live, sending, onSos }: Props) {
       ? { cls: 'partial', label: 'Télémétrie partielle' }
       : { cls: 'on', label: 'Bracelet relié' }
 
+  const streamLabel = !live ? 'Synchro…' : streamMode === 'sse' ? 'Flux SSE' : 'En direct'
+
   return (
     <header className="bh-header">
       <div className="bh-brand">
@@ -27,14 +36,15 @@ export function HeaderBar({ data, live, sending, onSos }: Props) {
         </a>
         <div>
           <div className="bh-brand-row">
+            <span className="bh-brand-pill">BODYGUARD</span>
             <h1>bodyHealth</h1>
-            <span className={`bh-live ${live ? 'on' : ''}`}>
+            <span className={`bh-live ${live ? 'on' : ''}`} title={streamMode === 'sse' ? 'Server-Sent Events' : 'Polling'}>
               <span className="bh-dot" />
-              {live ? 'En direct' : 'Synchro…'}
+              {streamLabel}
             </span>
           </div>
           <p className="bh-sub">
-            <span className="bh-mono bh-accent">EXP-NAMIB</span> · Explorateur solo
+            <span className="bh-mono bh-accent">{data.explorer_id ?? 'EXP-NAMIB'}</span> · Explorateur solo
             <span className="bh-wide">
               {' · '}
               <Icon name="pin" size={12} /> Sesriem ({coords(data.lat, data.lon, 2)})
@@ -57,6 +67,9 @@ export function HeaderBar({ data, live, sending, onSos }: Props) {
       </div>
 
       <div className="bh-actions">
+        <button type="button" className="bh-btn bh-report-btn" onClick={onOpenReport}>
+          <Icon name="plus" size={14} /> Signaler
+        </button>
         <a className="bh-btn" href="#/">
           <Icon name="back" size={14} /> Cockpit
         </a>

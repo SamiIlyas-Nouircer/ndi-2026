@@ -1,7 +1,7 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BodyHealth as State, Sos } from '../api'
-import { bodyHealth, incident, serveApi, sos } from '../test/fixtures'
+import { bodyHealth, bodyHistory, incident, serveApi, sos } from '../test/fixtures'
 import { BodyHealth } from './BodyHealth'
 
 afterEach(() => {
@@ -15,20 +15,25 @@ const snakebite: State = {
   risk: 'critical',
   scenario_id: 'snakebite',
   activity: 'repos',
+  activity_score: 10,
+  resp_rate_bpm: 23,
   zones: { ...bodyHealth.zones, jambe_g: 'critical' },
-  incidents: [incident()],
+  structures: { shin_muscles_l: 'critical', lower_leg_l: 'critical' },
+  incidents: [incident({ structures: ['shin_muscles_l', 'lower_leg_l'] })],
   escalation: { status: 'awaiting_confirmation', incident_id: 'INC-0001', remaining_s: 12, sos_id: null },
 }
+
 const unplugged: State = {
   ...bodyHealth,
   connected: false,
+  resp_rate_bpm: null,
+  resp_rate_status: 'unavailable',
   missing: ['heart_rate', 'body_temp', 'spo2', 'hydration'],
   metrics: bodyHealth.metrics.map((m) => ({ ...m, value: null, status: 'unavailable' })),
 }
 
 const json = (init?: RequestInit) => (init?.body ? JSON.parse(String(init.body)) : null)
 
-// A fake bodyHealth backend whose answers change with the POSTs, like the real one.
 function serveBody(start: State = bodyHealth, log: Sos[] = []) {
   let state = start
   const spy = serveApi({
@@ -38,8 +43,46 @@ function serveBody(start: State = bodyHealth, log: Sos[] = []) {
       state = json(init).connected ? bodyHealth : unplugged
       return { body: state }
     },
+    'POST /api/v1/telemetry/custom': (init) => {
+      const payload = json(init)
+      state = payload.clear
+        ? bodyHealth
+        : {
+            ...bodyHealth,
+            custom_active: true,
+            resp_rate_bpm: payload.resp_rate_bpm,
+            resp_rate_status: 'critical',
+            risk: 'critical',
+          }
+      return { body: state }
+    },
+    'POST /api/v1/reports': (init) => {
+      const payload = json(init)
+      state = {
+        ...state,
+        risk: payload.severity,
+        structures: { ...state.structures, [payload.structure_keys[0]]: payload.severity },
+        incidents: [
+          incident({
+            id: 'INC-0002',
+            title: 'Symptôme ou blessure signalé',
+            source: 'symptomes',
+            structures: payload.structure_keys,
+          }),
+        ],
+      }
+      return { status: 201, body: state }
+    },
     'POST /api/bodyhealth/scenario': (init) => {
       state = json(init).scenario_id === 'snakebite' ? snakebite : bodyHealth
+      return { body: state }
+    },
+    'POST /api/v1/scenarios/random': () => {
+      state = snakebite
+      return { body: state }
+    },
+    'POST /api/v1/scenarios/auto': (init) => {
+      state = { ...state, auto_simulation: json(init).enabled, next_scenario_in_s: json(init).enabled ? 25 : null }
       return { body: state }
     },
     'POST /api/bodyhealth/reset': () => {
@@ -51,7 +94,7 @@ function serveBody(start: State = bodyHealth, log: Sos[] = []) {
       return { body: state.incidents[0] }
     },
     'POST /api/bodyhealth/incidents/INC-0001/resolve': () => {
-      state = { ...state, incidents: [], escalation: bodyHealth.escalation }
+      state = { ...state, incidents: [], structures: {}, escalation: bodyHealth.escalation }
       return { body: incident() }
     },
     'POST /api/bodyhealth/sos': (init) => {
@@ -72,36 +115,115 @@ function serveBody(start: State = bodyHealth, log: Sos[] = []) {
 }
 
 describe('<BodyHealth />', () => {
-  it('moves keyboard focus to the dashboard content without changing the route', async () => {
-    serveBody()
-    const previousUrl = location.href
-    history.replaceState(null, '', '#/bodyhealth')
-    try {
-      render(<BodyHealth />)
-      fireEvent.click(await screen.findByRole('link', { name: 'Aller au contenu' }))
-      expect(document.activeElement).toBe(screen.getByRole('main'))
-      expect(location.hash).toBe('#/bodyhealth')
-    } finally {
-      history.replaceState(null, '', previousUrl)
-    }
-  })
-
-  it('shows the BodyGuard dashboard: header, vitals, body, all-clear and SOS log', async () => {
+  it('shows the BODYGUARD dashboard: header, 2x3 vitals, body, all-clear, inspector and SOS log tab', async () => {
     serveBody()
     render(<BodyHealth />)
     expect(await screen.findByRole('heading', { level: 1, name: 'bodyHealth' })).toBeTruthy()
+    expect(screen.getByText('BODYGUARD')).toBeTruthy()
     expect(screen.getByText('Bracelet relié')).toBeTruthy()
     expect(screen.getByText('ATTENTION', { selector: '.bh-pill' })).toBeTruthy()
     expect(screen.getByText(/Sesriem \(-24.71, 15.39\)/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Retour au cockpit' }).getAttribute('href')).toBe('#/')
     expect(screen.getByText('125').closest('.bh-metric')?.className).toContain('st-warning')
     expect(screen.getByText('MARCHE')).toBeTruthy()
+    expect(screen.getByText('71/100')).toBeTruthy()
     expect(screen.getByRole('img', { name: /Carte du corps/ }).getAttribute('aria-label')).toContain('Cœur : attention')
     expect(screen.getByText('Cœur · Attention')).toBeTruthy()
     expect(screen.getByText('Aucun incident médical')).toBeTruthy()
-    expect(await screen.findByText('Aucun SOS ni escalade enregistré.')).toBeTruthy()
     expect(await screen.findByRole('button', { name: /Morsure de serpent/ })).toBeTruthy()
     expect(await screen.findByText('Chaleur extrême')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Journal SOS/ }))
+    expect(await screen.findByText('Aucun SOS ni escalade enregistré.')).toBeTruthy()
+  })
+
+  it('connects via EventSource SSE and falls back to polling on error', async () => {
+    const instances: Array<{ onopen?: () => void; onmessage?: (e: MessageEvent) => void; onerror?: () => void; close: () => void }> = []
+    class MockEventSource {
+      onopen?: () => void
+      onmessage?: (e: MessageEvent) => void
+      onerror?: () => void
+      close = vi.fn()
+    }
+    vi.stubGlobal(
+      'EventSource',
+      vi.fn(function () {
+        const es = new MockEventSource()
+        instances.push(es)
+        return es
+      }),
+    )
+    serveBody()
+    render(<BodyHealth />)
+    await screen.findByRole('heading', { level: 1, name: 'bodyHealth' })
+    expect(instances).toHaveLength(1)
+    const instance = instances[0]
+
+    act(() => {
+      instance.onopen?.()
+      instance.onmessage?.({
+        data: JSON.stringify({
+          summary: { ...bodyHealth, resp_rate_bpm: 21 },
+          history: bodyHistory,
+          emergency_history: [
+            {
+              id: 'EVT-0001',
+              at: '2026-12-03T12:00:00Z',
+              kind: 'incident',
+              title: 'Coup de chaleur',
+              severity: 'warning',
+              detail: 'Air chaud',
+              lat: -24.7,
+              lon: 15.38,
+            },
+          ],
+          sos: [],
+        }),
+      } as MessageEvent)
+    })
+    expect(screen.getByText('Flux SSE')).toBeTruthy()
+    expect(screen.getByText('21')).toBeTruthy()
+
+    act(() => {
+      instance.onerror?.()
+    })
+    expect(instance.close).toHaveBeenCalled()
+    expect(screen.getByText('En direct')).toBeTruthy()
+  })
+
+  it('opens the Inspector tab, searches 147 structures, selects one and opens Report modal', async () => {
+    const { posted } = serveBody()
+    render(<BodyHealth />)
+    const search = await screen.findByLabelText('Rechercher une structure anatomique')
+    fireEvent.input(search, { target: { value: 'knee_r' } })
+    fireEvent.click(screen.getByRole('button', { name: /Genou \(D\)/ }))
+    expect(screen.getByRole('heading', { level: 3, name: 'Genou (D)' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Signaler une blessure ici/ }))
+
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.input(within(dialog).getByPlaceholderText(/douleur au genou/i), { target: { value: 'Entorse genou droit' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer le signalement' }))
+
+    await vi.waitFor(() => expect(posted('/api/v1/reports')).toHaveLength(1))
+    expect(posted('/api/v1/reports')[0]).toMatchObject({
+      symptom: 'Entorse genou droit',
+      structure_keys: ['knee_r'],
+    })
+    expect(await screen.findByText('Signalement enregistré.')).toBeTruthy()
+  })
+
+  it('opens Custom Input telemetry modal and applies overrides', async () => {
+    const { posted } = serveBody()
+    render(<BodyHealth />)
+    fireEvent.click(await screen.findByRole('button', { name: /Saisie/ }))
+    const dialog = await screen.findByRole('dialog')
+    const respInput = within(dialog).getByLabelText(/Fréq. resp./)
+    fireEvent.input(respInput, { target: { value: '32' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Appliquer' }))
+
+    await vi.waitFor(() => expect(posted('/api/v1/telemetry/custom')).toHaveLength(1))
+    expect(posted('/api/v1/telemetry/custom')[0].resp_rate_bpm).toBe(32)
+    expect(await screen.findByText('Constantes personnalisées appliquées.')).toBeTruthy()
   })
 
   it('runs a scenario: incident, countdown, body zone and first aid', async () => {
@@ -129,7 +251,7 @@ describe('<BodyHealth />', () => {
     expect(posted('/api/bodyhealth/scenario')).toEqual([{ scenario_id: 'snakebite' }, { scenario_id: null }])
   })
 
-  it("answers the countdown with « Je vais bien », then resolves the incident", async () => {
+  it('answers the countdown with « Je vais bien », then resolves the incident', async () => {
     const { posted } = serveBody(snakebite)
     render(<BodyHealth />)
     fireEvent.click(await screen.findByRole('button', { name: 'Je vais bien' }))
@@ -154,6 +276,7 @@ describe('<BodyHealth />', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Envoyer le SOS' }))
     expect(await screen.findByText('SOS transmis au QG Star Command.')).toBeTruthy()
     expect(posted('/api/bodyhealth/sos')).toEqual([{ incident_id: 'INC-0001' }])
+    fireEvent.click(screen.getByRole('tab', { name: /Journal SOS/ }))
     expect(await screen.findByText('TRANSMIS')).toBeTruthy()
     expect(container.querySelector('.bh-receipt')?.textContent).toContain('-24.7057, 15.3886 · manuel')
   })
@@ -162,6 +285,7 @@ describe('<BodyHealth />', () => {
     const { posted } = serveBody()
     const { container } = render(<BodyHealth />)
     fireEvent.click(await screen.findByRole('button', { name: 'SOS' }))
+    fireEvent.click(screen.getByRole('tab', { name: /Journal SOS/ }))
     expect(await screen.findByText('SOS manuel')).toBeTruthy()
     expect(posted('/api/bodyhealth/sos')).toEqual([{ incident_id: null }])
     expect(container.querySelector('.bh-count-badge')?.className).toContain('unread')
@@ -173,6 +297,7 @@ describe('<BodyHealth />', () => {
   it('sends a manual SOS from the log panel too', async () => {
     const { posted } = serveBody(bodyHealth, [sos({ acknowledged: true })])
     render(<BodyHealth />)
+    fireEvent.click(await screen.findByRole('tab', { name: /Journal SOS/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Envoyer un SOS' }))
     await vi.waitFor(() => expect(posted('/api/bodyhealth/sos')).toHaveLength(1))
   })
@@ -182,7 +307,7 @@ describe('<BodyHealth />', () => {
     render(<BodyHealth />)
     fireEvent.click(await screen.findByRole('button', { name: 'Déconnecter' }))
     expect(await screen.findByText('Déconnecté')).toBeTruthy()
-    expect(screen.getAllByText('—')).toHaveLength(4)
+    expect(screen.getAllByText('—')).toHaveLength(5)
     expect(screen.getByText('Bracelet déconnecté.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Reconnecter' }))
     expect(await screen.findByText('Bracelet relié')).toBeTruthy()
@@ -213,7 +338,19 @@ describe('<BodyHealth />', () => {
     expect(series()).toEqual(['spo2', 'body_temp', 'hydration'])
     expect(container.querySelector('[data-series="spo2"]')?.getAttribute('d')).toMatch(/^M[\d.]+ [\d.]+ L/)
     fireEvent.click(screen.getByRole('tab', { name: 'Scénarios' }))
-    expect(await screen.findByText('Choisir une situation à simuler')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Aléatoire' })).toBeTruthy()
+  })
+
+  it('triggers a random scenario and toggles automatic simulation', async () => {
+    const { posted } = serveBody()
+    render(<BodyHealth />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Aléatoire' }))
+    await vi.waitFor(() => expect(posted('/api/v1/scenarios/random')).toHaveLength(1))
+    expect(await screen.findByText('Scénario aléatoire lancé.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Auto :/ }))
+    await vi.waitFor(() => expect(posted('/api/v1/scenarios/auto')).toEqual([{ enabled: true, interval_s: 25 }]))
+    expect(await screen.findByText('Auto : ON (25 s)')).toBeTruthy()
   })
 
   it('waits for telemetry before drawing the chart', async () => {

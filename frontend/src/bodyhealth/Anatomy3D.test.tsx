@@ -1,21 +1,26 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SceneEvents } from './AnatomyScene'
+import type { SceneEvents } from '../components/anatomy/AnatomyScene'
 
 const webgl = vi.hoisted(() => ({ on: true }))
 type FakeScene = {
   host: HTMLElement
   events: SceneEvents
   update: ReturnType<typeof vi.fn>
+  setSex: ReturnType<typeof vi.fn>
   resetView: ReturnType<typeof vi.fn>
   dispose: ReturnType<typeof vi.fn>
 }
 const scenes = vi.hoisted(() => [] as FakeScene[])
 
-vi.mock('./anatomy', async (real) => ({ ...(await real<typeof import('./anatomy')>()), hasWebGL: () => webgl.on }))
-vi.mock('./AnatomyScene', () => ({
+vi.mock('../components/anatomy/anatomyCatalog', async (real) => ({
+  ...(await real<typeof import('../components/anatomy/anatomyCatalog')>()),
+  hasWebGL: () => webgl.on,
+}))
+vi.mock('../components/anatomy/AnatomyScene', () => ({
   AnatomyScene: class {
     update = vi.fn()
+    setSex = vi.fn()
     resetView = vi.fn()
     dispose = vi.fn()
     host: HTMLElement
@@ -39,12 +44,19 @@ describe('Anatomy3D', () => {
   })
   afterEach(cleanup)
 
-  it('loads the 3D scene, follows its progress and feeds it layers and alerts', async () => {
-    render(<Anatomy3D zones={{ coeur: 'critical' }} risk="critical" />)
+  it('renders borderless 3D hero, 7 toggles, progress, callout pins and sex switcher', async () => {
+    const onSelect = vi.fn()
+    const onChangeSex = vi.fn()
+    const { container } = render(
+      <Anatomy3D zones={{ coeur: 'critical' }} risk="critical" selectedKey="knee_r" sex="male" onSelect={onSelect} onChangeSex={onChangeSex} />,
+    )
     await flush()
     const [scene] = scenes
     expect(scene.host.className).toBe('bh-canvas')
+    expect(container.querySelector('.oa3d-canvas > div:first-child')).toBe(scene.host)
     expect(screen.getByRole('status').textContent).toContain('0 %')
+    expect(screen.getAllByRole('button', { pressed: true }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'Articulations' })).toBeTruthy()
 
     act(() => scene.events.onProgress(42))
     expect(screen.getByRole('status').textContent).toContain('42 %')
@@ -53,23 +65,35 @@ describe('Anatomy3D', () => {
 
     const [layers, highlight] = scene.update.mock.lastCall!
     expect(layers.muscles).toBe(false)
+    expect(layers.joints).toBe(false)
     expect(Object.fromEntries(highlight.keys)).toEqual({ heart: 'critical' })
+    expect(highlight.selectedKey).toBe('knee_r')
     expect(screen.getByText(/BodyParts3D/)).toBeTruthy()
     expect(screen.getByText('Cœur · Critique')).toBeTruthy()
+
+    act(() => scene.events.onCallouts?.([{ key: 'heart', label: 'Cœur', tone: 'critical', x: 180, y: 200 }]))
+    fireEvent.click(screen.getByRole('button', { name: 'Cœur' }))
+    expect(onSelect).toHaveBeenCalledWith('heart')
 
     fireEvent.click(screen.getByRole('button', { name: 'Muscles' }))
     expect(screen.getByRole('button', { name: 'Muscles' }).getAttribute('aria-pressed')).toBe('true')
     expect(scene.update.mock.lastCall![0].muscles).toBe(true)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Modèle anatomique' }))
+    expect(onChangeSex).toHaveBeenCalledWith('female')
+
     fireEvent.click(screen.getByRole('button', { name: 'Recentrer' }))
     expect(scene.resetView).toHaveBeenCalled()
   })
 
-  it('names the structure under the pointer', async () => {
-    render(<Anatomy3D zones={{}} risk="normal" />)
+  it('names the structure under the pointer and handles click-to-inspect', async () => {
+    const onSelect = vi.fn()
+    render(<Anatomy3D zones={{}} risk="normal" onSelect={onSelect} />)
     await flush()
     act(() => scenes[0].events.onHover('Cœur'))
     expect(screen.getByText('Cœur')).toBeTruthy()
+    act(() => scenes[0].events.onSelect?.('heart'))
+    expect(onSelect).toHaveBeenCalledWith('heart')
     act(() => scenes[0].events.onHover(null))
     expect(screen.queryByText('Cœur')).toBeNull()
   })

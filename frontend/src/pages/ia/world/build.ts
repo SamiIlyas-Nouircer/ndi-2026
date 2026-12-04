@@ -67,25 +67,28 @@ export class Shape {
   }
 
   // A flat face. When `inside` is given, the face is turned to look away from that point.
-  face(points: Vec[], colour: string, inside?: Vec, glow = 0) {
+  face(points: Vec[], colour: string, inside?: Vec, glow = 0, normals?: Vec[]) {
     if (points.length < 3) return
     let n = unit(cross(sub(points[1], points[0]), sub(points[2], points[0])))
     let ring = points
+    let own = normals
     if (inside) {
       const centre = mul(points.reduce<Vec>((sum, point) => add(sum, point), [0, 0, 0]), 1 / points.length)
       if (dot(n, sub(centre, inside)) < 0) {
         ring = [...points].reverse()
+        own = normals && [...normals].reverse()
         n = mul(n, -1)
       }
     }
     const c = Math.cos(this.yaw)
     const s = Math.sin(this.yaw)
-    const turned: Vec = [n[0] * c + n[2] * s, n[1], n[2] * c - n[0] * s]
+    const turn = (v: Vec): Vec => [v[0] * c + v[2] * s, v[1], v[2] * c - v[0] * s]
     const tint = rgb(colour)
     for (let i = 1; i < ring.length - 1; i++) {
-      for (const p of [ring[0], ring[i], ring[i + 1]]) {
+      for (const k of [0, i, i + 1]) {
+        const p = ring[k]
         this.position.push(...this.put(p))
-        this.normal.push(...turned)
+        this.normal.push(...turn(own ? own[k] : n)) // its own normal makes a round thing look round
         this.colour.push(...tint)
         this.glow.push(glow)
         this.ground.push(this.origin[1])
@@ -142,18 +145,28 @@ export class Shape {
   }
 
   // A round thing turned on a lathe: rings of a given radius at a given height, one colour per
-  // side, so a balloon gets its stripes. A radius of zero closes the shape in a point.
-  lathe(centre: Vec, rings: [radius: number, height: number][], colours: string[], sides = 8, glow = 0) {
+  // side. A radius of zero closes the shape in a point.
+  lathe(centre: Vec, rings: [radius: number, height: number][], colours: string[], sides = 8, glow = 0, smooth = false) {
     const at = (ring: number, side: number): Vec => {
       const t = (side / sides) * Math.PI * 2
       return [centre[0] + Math.cos(t) * rings[ring][0], centre[1] + rings[ring][1], centre[2] + Math.sin(t) * rings[ring][0]]
     }
     const inside: Vec = [centre[0], centre[1] + (rings[0][1] + rings[rings.length - 1][1]) / 2, centre[2]]
+    // The way the surface faces at a ring: square to the outline of the shape, all the way round.
+    const out = (ring: number, side: number): Vec => {
+      const t = (side / sides) * Math.PI * 2
+      const [r0, h0] = rings[Math.max(0, ring - 1)]
+      const [r1, h1] = rings[Math.min(rings.length - 1, ring + 1)]
+      const [across, up] = [h1 - h0, r0 - r1]
+      const flip = across < 0 ? -1 : 1
+      return unit([Math.cos(t) * across * flip, up * flip, Math.sin(t) * across * flip])
+    }
     for (let r = 0; r < rings.length - 1; r++) {
       for (let i = 0; i < sides; i++) {
         const quad = [at(r, i), at(r, i + 1), at(r + 1, i + 1), at(r + 1, i)]
-        const ring = rings[r][0] === 0 ? quad.slice(1) : rings[r + 1][0] === 0 ? quad.slice(0, 3) : quad
-        this.face(ring, colours[i % colours.length], inside, glow)
+        const round = [out(r, i), out(r, i + 1), out(r + 1, i + 1), out(r + 1, i)]
+        const cut = (list: Vec[]) => (rings[r][0] === 0 ? list.slice(1) : rings[r + 1][0] === 0 ? list.slice(0, 3) : list)
+        this.face(cut(quad), colours[i % colours.length], inside, glow, smooth ? cut(round) : undefined)
       }
     }
   }

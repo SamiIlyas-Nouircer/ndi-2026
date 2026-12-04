@@ -83,9 +83,15 @@ export const bodyHealth: BodyHealth = {
   connected: true,
   missing: [],
   activity: 'marche',
+  activity_score: 71,
+  resp_rate_bpm: 18,
+  resp_rate_status: 'normal',
+  explorer_id: 'EXP-NAMIB',
+  sector: 'Sesriem, désert du Namib',
   lat: -24.70575,
   lon: 15.38862,
   scenario_id: null,
+  custom_active: false,
   metrics: [
     { id: 'heart_rate', label: 'Pouls', value: 125, unit: 'bpm', status: 'warning', zone: 'coeur' },
     { id: 'body_temp', label: 'Température', value: 38.4, unit: '°C', status: 'warning', zone: 'corps' },
@@ -102,7 +108,12 @@ export const bodyHealth: BodyHealth = {
     jambe_g: 'normal',
     jambe_d: 'normal',
   },
+  structures: { heart: 'warning' },
+  systemic_alert: 'warning',
+  systemic_types: ['heat_exhaustion'],
   incidents: [],
+  reports: [],
+  emergency_history: [],
   escalation: { status: 'idle', incident_id: null, remaining_s: null, sos_id: null },
 }
 
@@ -183,8 +194,8 @@ export const hq: HQSummary = {
 
 export const mcpActivity: McpActivity = {
   events: [
-    { id: 3, at: '2026-12-03T12:00:05Z', name: 'raise_alert', caller: 'lecteur', outcome: 'refuse', duration_ms: 0, detail: 'clé opérateur requise' },
-    { id: 2, at: '2026-12-03T12:00:03Z', name: 'list_alerts', caller: 'operateur', outcome: 'injection_neutralisee', duration_ms: 2, detail: '1 passage(s) suspect(s) signalé(s)' },
+    { id: 3, at: '2026-12-03T12:00:05Z', name: 'raise_alert', caller: 'lecteur', outcome: 'refuse', duration_ms: 0, detail: 'operator key required' },
+    { id: 2, at: '2026-12-03T12:00:03Z', name: 'list_alerts', caller: 'operateur', outcome: 'injection_neutralisee', duration_ms: 2, detail: '1 suspicious passage(s) flagged' },
     { id: 1, at: '2026-12-03T12:00:01Z', name: 'get_cockpit', caller: 'operateur', outcome: 'ok', duration_ms: 3, detail: null },
   ],
   total_calls: 3,
@@ -238,7 +249,7 @@ export const proposals: McpActions = {
     {
       id: 'A-1A2B3C',
       tool: 'raise_alert',
-      summary: 'Lever une alerte critique « tempête de sable »',
+      summary: 'Raise an alert (critical, sandstorm)',
       status: 'en_attente',
       created_at: '2026-12-03T12:00:00Z',
       expires_at: '2099-01-01T00:00:00Z',
@@ -248,7 +259,7 @@ export const proposals: McpActions = {
     {
       id: 'A-OLD001',
       tool: 'raise_alert',
-      summary: 'Lever une alerte attention « serpent »',
+      summary: 'Raise an alert (warning, snake)',
       status: 'validee',
       created_at: '2026-12-03T11:00:00Z',
       expires_at: '2026-12-03T11:10:00Z',
@@ -281,14 +292,19 @@ export function serveApi(overrides: Record<string, (init?: RequestInit) => Reply
       case 'GET /api/vigilance':
         return { body: vigilanceEmpty }
       case 'GET /api/bodyhealth':
+      case 'GET /api/v1/health/summary':
         return { body: bodyHealth }
       case 'GET /api/bodyhealth/history':
+      case 'GET /api/v1/health/history':
         return { body: bodyHistory }
       case 'GET /api/bodyhealth/scenarios':
+      case 'GET /api/v1/scenarios':
         return { body: bodyScenarios }
       case 'GET /api/bodyhealth/sos':
+      case 'GET /api/v1/sos':
         return { body: [] }
       case 'GET /api/bodyhealth/weather':
+      case 'GET /api/v1/weather/current':
         return { body: bodyWeather }
       case 'GET /api/hq/summary':
         return { body: hq }

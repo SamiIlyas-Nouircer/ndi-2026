@@ -28,6 +28,7 @@ from app import (
     textmode,
     vigilance,
 )
+from app.bodyguard.api.routes import health as bodyguard_v1
 from app.deps import Clock
 from app.logs import Logger, LogStore
 from app.simulator import Simulator
@@ -80,8 +81,8 @@ def create_app(
     app.state.checklist = checklist.ChecklistStore()
     app.state.vigilance = vigilance.VigilanceStore()
     app.state.incidents = incidents.NamibStore()
-    app.state.wearable = bodyhealth.WearableStore()
     app.state.care = bodyhealth_care.CareStore()
+    app.state.wearable = bodyhealth.WearableStore(app.state.care)
     app.state.escape = escape.EscapeStore()
     app.state.started = time.monotonic()
 
@@ -94,6 +95,7 @@ def create_app(
         checklist,
         vigilance,
         bodyhealth,
+        bodyguard_v1,
         escape,
         hq,
         incidents,
