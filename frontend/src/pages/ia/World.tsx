@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import type { McpEvent, Snapshot } from '../../api'
+import type { Snapshot } from '../../api'
 import { Desert } from './Desert'
-import { stopIndex, STOPS, type StopId } from './gates'
-import { Icon } from './icons'
-import type { Pins, Stage } from './world/stage'
-import { fresh } from './world/trail'
+import type { Pins, Stage, Tone } from './world/stage'
 
 // The scene at the top of the page. Where the browser can draw in 3D, it is a relief model of
 // the mission map that a person can turn; everywhere else it is the drawn desert, which also
@@ -15,17 +12,15 @@ type Props = {
   snap: Snapshot | null
   colours: Record<string, string>
   night: number
-  events: McpEvent[] // the activity of the assistants, newest first
   cut: boolean // the AI link is cut
-  selected: StopId | null
-  onSelect: (stop: StopId | null) => void
+  beat?: { id: number; tone: Tone } | null // the latest request of an assistant, and how it ended
 }
 
 // Three ways to look at the place, offered in a switch like the cockpit's own.
 const VIEWS = [
   { id: 'relief', label: 'Relief' },
-  { id: 'ciel', label: 'Vu du ciel' },
-  { id: 'dessin', label: 'Dessin' },
+  { id: 'ciel', label: 'From the sky' },
+  { id: 'dessin', label: 'Drawing' },
 ] as const
 type View = (typeof VIEWS)[number]['id']
 const KEPT = 'namib.ia.vue'
@@ -40,20 +35,27 @@ function keptView(): View | null {
   }
 }
 
+// What each robot does and how it is, in the words of this page (the cockpit says them in French).
+const JOBS: Record<string, string> = { QrX16: 'pack mule, comes back to camp by itself', CH2019: 'patrols around the camp' }
+const STATES: Record<string, string> = { ok: 'ok', alerte: 'alert', 'batterie faible': 'low battery' }
+
 // The labels pinned on the model, named as on the mission map. The explorer and the robots
-// carry a live reading from the cockpit.
-function labels(snap: Snapshot | null): Record<string, [name: string, reading?: string]> {
-  const battery = (id: string) => {
-    const robot = snap?.robots.find((r) => r.id === id)
-    return robot ? `${Math.round(robot.battery_pct)} %` : undefined
+// carry a live reading from the cockpit, and more of it when the pointer rests on them.
+function labels(snap: Snapshot | null): Record<string, [name: string, reading?: string, more?: string]> {
+  const robot = (id: string): [string, string?, string?] => {
+    const found = snap?.robots.find((r) => r.id === id)
+    return found ? [id, `${Math.round(found.battery_pct)}%`, `${JOBS[id] ?? found.role} · ${STATES[found.status] ?? found.status}`] : [id]
   }
+  const body = snap?.vitals
   return {
-    camp: ['Camp de base'],
-    summit: ['Dune Elim'],
-    canyon: ['Canyon de Sesriem'],
-    explorer: ['Explorateur', snap ? `${Math.round(snap.vitals.heart_rate_bpm)} bpm` : undefined],
-    rover: ['QrX16', battery('QrX16')],
-    scout: ['CH2019', battery('CH2019')],
+    camp: ['Base camp'],
+    summit: ['Elim Dune'],
+    canyon: ['Sesriem Canyon'],
+    explorer: body
+      ? ['Explorer', `${Math.round(body.heart_rate_bpm)} bpm`, `hydration ${Math.round(body.hydration_pct)}% · SpO₂ ${Math.round(body.spo2_pct)}%`]
+      : ['Explorer'],
+    rover: robot('QrX16'),
+    scout: robot('CH2019'),
   }
 }
 
@@ -62,16 +64,16 @@ const canModel = () =>
   'WebGL2RenderingContext' in window &&
   !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-export function World({ hour, snap, colours, night, events, cut, selected, onSelect }: Props) {
+export function World({ hour, snap, colours, night, cut, beat = null }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<Stage | null>(null)
   const held = useRef<{ x: number; y: number } | null>(null)
-  const seen = useRef<number | null>(null)
   const [able] = useState(canModel)
   const asked = useRef(keptView() === 'relief' || keptView() === 'ciel') // the person chose the model themselves
   const [view, setView] = useState<View>(() => (able ? (keptView() ?? 'relief') : 'dessin'))
   const [live, setLive] = useState(false)
+  const [turned, setTurned] = useState(false) // the person has taken hold of the model once: no need to say how
   const wants = able && view !== 'dessin'
   const drawn = !live || !wants
 
@@ -130,16 +132,13 @@ export function World({ hour, snap, colours, night, events, cut, selected, onSel
     })
   }, [live, hour, colours, night, snap, cut])
 
-  // Every new request of an assistant leaves the relay as a light on the track. On arrival,
-  // only the latest one is replayed.
+  // Every request of an assistant makes the mast of the camp flash, in the colour of how it ended.
+  const [beatId, beatTone] = [beat?.id, beat?.tone]
   useEffect(() => {
-    if (!live) return
-    const news = fresh(events, seen.current)
-    seen.current = news.seen
-    for (const one of news.signals) stage.current?.signal(one)
-  }, [live, events])
+    if (live && beatTone) stage.current?.flash(beatTone)
+  }, [live, beatId, beatTone])
 
-  // « Vu du ciel » lifts the eye above the model.
+  // « From the sky » lifts the eye above the model.
   useEffect(() => {
     if (live) stage.current?.overview(view === 'ciel')
   }, [live, view])
@@ -156,20 +155,24 @@ export function World({ hour, snap, colours, night, events, cut, selected, onSel
     }
   }
 
-  // Choosing a checkpoint flies the eye to it.
-  useEffect(() => {
-    if (live) stage.current?.focus(selected ? stopIndex(selected) : null)
-  }, [live, selected])
+  // The whole top of the page, the scene and the line of defense under it, can fill the screen
+  // for a projector.
+  const fill = () => {
+    const top = box.current?.closest('.ia-top')
+    if (document.fullscreenElement) void document.exitFullscreen?.()
+    else void top?.requestFullscreen?.()
+  }
 
   // Drag the ground to turn the model; the sun has its own handle.
   const hold = (e: PointerEvent<HTMLDivElement>) => {
-    if (drawn || (e.target as Element).closest('.sky-body, .pin-stop, .view-switch')) return
+    if (drawn || (e.target as Element).closest('.sky-body, .view-switch')) return
     held.current = { x: e.clientX, y: e.clientY }
+    setTurned(true)
   }
   const drag = (e: PointerEvent<HTMLDivElement>) => {
     const el = e.currentTarget.getBoundingClientRect()
     if (!held.current) {
-      if (el.width > 0) stage.current?.sway(((e.clientX - el.left) / el.width) * 2 - 1)
+      if (el.width > 0) stage.current?.sway(((e.clientX - el.left) / el.width) * 2 - 1, el.height > 0 ? ((e.clientY - el.top) / el.height) * 2 - 1 : 0)
       return
     }
     stage.current?.turn(e.clientX - held.current.x, held.current.y - e.clientY)
@@ -177,6 +180,10 @@ export function World({ hour, snap, colours, night, events, cut, selected, onSel
   }
   const drop = () => {
     held.current = null
+  }
+  const leave = () => {
+    drop()
+    stage.current?.settle()
   }
 
   return (
@@ -186,54 +193,42 @@ export function World({ hour, snap, colours, night, events, cut, selected, onSel
       onPointerDown={hold}
       onPointerMove={drag}
       onPointerUp={drop}
-      onPointerLeave={drop}
+      onPointerLeave={leave}
     >
       {drawn && <Desert hour={hour} snap={snap} />}
       <canvas className="world-canvas" ref={canvas} role="presentation" />
       {able && (
-        <div className="view-switch" role="group" aria-label="Affichage du décor">
+        <div className="view-switch" role="group" aria-label="View of the scene">
           {VIEWS.map((v) => (
             <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => choose(v.id)}>
               {v.label}
             </button>
           ))}
+          <button type="button" className="fill" onClick={fill}>
+            Full screen
+          </button>
           {view === 'ciel' && (
             <a href="#/map" className="view-link">
-              Ouvrir la carte de mission
+              Open the mission map
             </a>
           )}
         </div>
       )}
-      {live && !drawn && selected && (
-        <p className="scene-caption" aria-hidden="true">
-          <strong>{STOPS[stopIndex(selected)].label}</strong>
-          {STOPS[stopIndex(selected)].role}
+      {live && !drawn && !turned && (
+        <p className="scene-hint" aria-hidden="true">
+          Drag to look around
         </p>
       )}
       {live && !drawn && (
         <div className="pins" aria-hidden="true">
-          {Object.entries(labels(snap)).map(([id, [name, reading]]) => (
+          {Object.entries(labels(snap)).map(([id, [name, reading, more]]) => (
             <span key={id} className={`pin pin-${id}`} data-pin={id} hidden>
               <b>
                 {name}
                 {reading && <i>{reading}</i>}
+                {more && <u>{more}</u>}
               </b>
             </span>
-          ))}
-          {STOPS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              tabIndex={-1}
-              className={`pin pin-stop${selected === s.id ? ' is-open' : ''}`}
-              data-pin={`stop-${s.id}`}
-              hidden
-              onClick={() => onSelect(selected === s.id ? null : s.id)}
-            >
-              <span>
-                <Icon name={s.id} size={15} />
-              </span>
-            </button>
           ))}
           <div className="sky-body sun-handle" data-pin="sun" hidden />
         </div>

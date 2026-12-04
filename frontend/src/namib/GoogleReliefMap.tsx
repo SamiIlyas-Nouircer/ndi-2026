@@ -22,6 +22,7 @@ type Scene = {
   traveled: google.maps.maps3d.Polyline3DElement
   remaining: google.maps.maps3d.Polyline3DElement
   alternate: google.maps.maps3d.Polyline3DElement
+  scanned: google.maps.maps3d.Polyline3DElement
   pins: Map<ActorId, google.maps.maps3d.Marker3DInteractiveElement>
   sighting: google.maps.maps3d.Marker3DInteractiveElement
   hazards: google.maps.maps3d.Marker3DInteractiveElement[]
@@ -115,11 +116,12 @@ export const GoogleReliefMap = forwardRef<GoogleReliefControls, Props>(function 
       const traveled = line('#5baa83')
       const remaining = line('#4687ff')
       const alternate = line('#ffce85')
+      const scanned = line('#56e0b1')
       const sighting = marker('Observation CH2019', { text: '!', color: '#995100' }, () => latest.current.onObservation())
       const hazards = scoutHazards.map(({ title }) => marker(title, { text: '!', color: '#995100' }, () => latest.current.onHazards?.()))
       const destination = new Marker3DElement({ label: 'Destination' })
       const roverTarget = new Marker3DElement({ label: 'Objectif robot' })
-      scene.current = { map, traveled, remaining, alternate, pins, sighting, hazards, destination, roverTarget }
+      scene.current = { map, traveled, remaining, alternate, scanned, pins, sighting, hazards, destination, roverTarget }
       container.append(map)
     }).catch(unavailable)
 
@@ -155,6 +157,7 @@ export const GoogleReliefMap = forwardRef<GoogleReliefControls, Props>(function 
     updateLine(active.remaining, remaining)
     const comparison = props.alternateVisible ? routes['gravel-track'].points : props.comparisonTrack?.points
     updateLine(active.alternate, comparison ?? [])
+    updateLine(active.scanned, props.scoutTrail ?? [])
     for (const [id, pin] of active.pins) placePin(pin, props.positions[id])
     placePin(active.sighting, props.reported ? observation.position : undefined)
     scoutHazards.forEach(({ id, position }, index) => placePin(active.hazards[index], props.discovered?.includes(id) ? position : undefined))

@@ -37,6 +37,22 @@ export const guideArticles = [
     ],
   },
   {
+    id: 'hydratation',
+    title: 'Chaleur et hydratation',
+    category: 'Santé',
+    summary: 'Dans cette simulation, le bracelet signale une baisse de l’indicateur d’hydratation.',
+    urgent: 'Une estimation de capteur ne confirme pas un diagnostic. En cas de malaise, demandez de l’aide.',
+    source: {
+      name: 'CDC Yellow Book · Heat-related illness',
+      url: 'https://www.cdc.gov/yellow-book/hcp/environmental-hazards-risks/heat-and-cold-illness-in-travelers.html',
+    },
+    steps: [
+      { title: 'Vérifier la mesure', text: 'Ouvrez Santé et vérifiez que la mesure du bracelet est récente.',
+        photo: { src: '/namib/guide/bracelet-sesriem.webp', alt: 'Une exploratrice à l’ombre consulte son bracelet, près de sa gourde à Sesriem' } },
+      { title: 'Préparer un message', text: 'Partagez les symptômes signalés et la dernière position connue avec le QG si nécessaire.' },
+    ],
+  },
+  {
     id: 'scorpion',
     title: 'Piqûre de scorpion signalée',
     category: 'Piqûre',

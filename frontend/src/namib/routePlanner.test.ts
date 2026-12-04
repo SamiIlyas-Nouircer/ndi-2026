@@ -44,3 +44,24 @@ it('declines invalid positions and too-short off-track trips', () => {
   expect(planDestination([85, camp[1]], true)).toBeNull()
   expect(planDestination(camp, true)).toBeNull()
 })
+
+it('reroutes between two points on the same trail segment without returning to camp', () => {
+  const trail = routes['dune-trail'].points
+  const origin = interpolate(trail[1], trail[2], 0.25)
+  const destination = interpolate(trail[1], trail[2], 0.75)
+  const plan = planDestination(destination, false, origin)
+  expect(plan?.options).toHaveLength(1)
+  const points = plan!.options[0].track.points
+  expect(points[0]).toEqual(origin)
+  expect(points.at(-1)?.[0]).toBeCloseTo(destination[0], 8)
+  expect(points.at(-1)?.[1]).toBeCloseTo(destination[1], 8)
+  expect(points).not.toContainEqual(camp)
+  expect(points).not.toContainEqual(trail[2])
+  expect(planDestination(camp, false, origin)?.options[0].track.points.at(-1)).toEqual(camp)
+})
+
+it('keeps a free-roam detour anchored to the current position', () => {
+  const origin = canyon
+  const destination: [number, number] = [-24.54, 15.85]
+  expect(planDestination(destination, true, origin)?.options[0].track.points).toEqual([origin, destination])
+})

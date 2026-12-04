@@ -31,6 +31,7 @@
 .namib-guide h2 { margin: 0; font-size: 25px; line-height: 1.16; letter-spacing: -.028em; text-wrap: balance; }
 .namib-guide h2:focus { outline: none; }
 .namib-guide-intro { margin: 8px 0 14px; font-size: 15px; line-height: 1.5; }
+.namib-guide-reading { margin: 0 0 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .namib-guide-list { margin: 2px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .namib-guide-list li { border-bottom: 1px solid var(--line); }
 .namib-guide-list button {

@@ -29,6 +29,10 @@ make dev          # API :8080 (auto-reload) + Vite :5173 (proxy /api et /mcp)
 
 Doc interactive de l'API : http://localhost:8080/docs
 
+### Fonds de carte
+
+Le sélecteur de la carte propose le satellite local, les pistes, Google Satellite et **Relief 3D**. Pour activer les deux fonds Google dans l'application, définir `VITE_GOOGLE_MAPS_API_KEY` dans `frontend/.env.local`, puis redémarrer Vite ou reconstruire le frontend. Utiliser une clé Maps JavaScript API autorisée pour l'origine réellement utilisée. Le lien **Earth ↗** ouvre Google Earth dans un nouvel onglet. Les fonds locaux restent utilisables lorsque Google est indisponible.
+
 ## Interface « Portale »
 
 L'app ouvre le cockpit par défaut. L'intro « Portale » reste disponible via **Accueil**
