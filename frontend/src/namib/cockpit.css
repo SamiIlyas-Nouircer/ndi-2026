@@ -313,3 +313,25 @@
 @media (max-width: 700px) {
   .namib-relief-tools { top: 61px; }
 }
+
+.namib-mission-warning {
+  display: grid; gap: 8px; margin: 0 0 14px; padding: 12px;
+  border: 1px solid #e1af57; border-radius: 12px; background: #fff2d7; color: #5f370d;
+}
+.namib-mission-warning div { display: flex; flex-wrap: wrap; gap: 6px; }
+.namib-mission-warning button { min-height: 44px; margin: 0; }
+.namib-panel--health { left: auto; right: 22px; top: 84px; width: min(46%, 560px); }
+.namib-mission-vitals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.namib-mission-vitals div { padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--sage); }
+.namib-mission-vitals div[data-status='warning'] { background: #fff2d7; }
+.namib-mission-vitals dt { font-size: 12px; }
+.namib-mission-vitals dd { margin: 2px 0 0; font-weight: 800; }
+.namib .namib-health-anatomy {
+  --sky: var(--pine); --fg: var(--pine); --panel: var(--paper);
+  min-height: 0; background: transparent; font-family: inherit;
+}
+.namib-mission-health > a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 700px) {
+  .namib-map-shell { height: 65dvh; max-height: none; }
+  .namib-panel--health { top: auto; right: auto; width: auto; }
+}

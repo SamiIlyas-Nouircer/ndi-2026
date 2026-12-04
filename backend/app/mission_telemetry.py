@@ -40,8 +40,7 @@ OBSERVATION_SECOND = 5
 OBSERVATION_POSITION = SESRIEM_TRACK[4]
 TRACK_LONGITUDE_SCALE = cos(radians(sum(point[0] for point in SESRIEM_TRACK) / len(SESRIEM_TRACK)))
 TRACK_LEGS = tuple(
-    hypot(end[0] - start[0], (end[1] - start[1]) * TRACK_LONGITUDE_SCALE)
-    for start, end in pairwise(SESRIEM_TRACK)
+    hypot(end[0] - start[0], (end[1] - start[1]) * TRACK_LONGITUDE_SCALE) for start, end in pairwise(SESRIEM_TRACK)
 )
 
 

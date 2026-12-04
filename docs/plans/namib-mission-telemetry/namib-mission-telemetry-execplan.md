@@ -11,11 +11,13 @@ This plan applies the team rules in `REGLES_EQUIPE.md`, the contribution workflo
 - [x] Read the field-guide gist and the two-page 2018 brief. Compare current desktop and 390 px captures with the two map/bodyHealth concepts.
 - [x] Trace the map replay, backend simulator, anatomy highlights, alert delivery, incident evidence and QG. Inspect the overlapping work in PR #26.
 - [x] Build and test the backend telemetry slice with a deterministic Sesriem replay.
-- [ ] Connect map markers, field alerts, bodyHealth highlights and the QG feed.
+- [x] Connect map markers, field alerts, bodyHealth highlights and the QG feed for the pinned warning run.
 - [ ] Integrate the map-first layout and contextual illustrated guides.
 - [ ] Run the integrated demo, record evidence, and prepare the review handoff.
 
-**Active unit** is wiring the map, contextual warnings and QG to `/api/mission`. The backend slice runs on the existing lifespan clock and has focused tests for unattended packet production, order and duplicate rejection, freshness, mission reset, and separate QG and field acknowledgements. Keep this document current at each checkpoint.
+**Active unit** is polishing and verifying the map and health layout, then adapting the remaining PR #30 scan and reroute ideas. The backend slice runs on the existing lifespan clock and has focused tests for unattended packet production, order and duplicate rejection, freshness, mission reset, and separate QG and field acknowledgements.
+
+The two-browser check ran against the Vite and FastAPI dev servers. It proved the shared field and QG run, duplicate observation receipts, the 55% simulated hydration warning, contextual guide, stale QrX16, QG acknowledgement and reset. The warning run uses the bodyHealth classification and anatomy components with the run's own samples. The standalone critical simulation and SOS are separate and have not yet been connected to this run. Google menu and camera behavior passed the stubbed integration tests. The local key made the control selectable, but live Google relief did not become ready in the browser check. The local map remained usable.
 
 ## What exists today
 

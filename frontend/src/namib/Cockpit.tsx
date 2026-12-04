@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
-import { api, type IncidentView } from '../api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api, type IncidentView, type MissionView } from '../api'
+import { alarm } from '../components/alarm'
+import { usePoll } from '../usePoll'
 import { FieldGuide } from './FieldGuide'
 import type { GuideId } from './fieldGuideData'
 import { Icon } from './Icon'
 import { MissionMap } from './MissionMap'
-import { actorPositions, destinations, observation, routes, timing, type ActorId, type Coordinate, type Destination, type RouteId } from './mission'
+import { MissionHealthPanel } from './MissionHealthPanel'
+import { actorPositions, destinations, makeTrack, observation, routes, timing, type ActorId, type Coordinate, type Destination, type RouteId } from './mission'
+import { missionEventTitle } from './missionEvents'
 import { planDestination } from './routePlanner'
 import { distanceMeters, roverMoving, roverPosition, waypointOrder, type RoverOrder } from './roverMotion'
 import { scoutHazards, type ScoutHazardId } from './scoutHazards'
@@ -59,36 +63,59 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const [replay, setReplay] = useState(initialReplay)
   const [incidentView, setIncidentView] = useState<IncidentView | null>(null)
   const [incidentLoadError, setIncidentLoadError] = useState(false)
-  const { elapsed, playing, reported, panel } = replay
+  const [sharedEnabled, setSharedEnabled] = useState(false)
+  const [operationError, setOperationError] = useState(false)
+  const [sharedBusy, setSharedBusy] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(false)
+  const soundedEvent = useRef<string | null>(null)
+  const { data: observedMission, error: missionError, refresh: refreshMission } = usePoll(api.mission, 1000)
+  const demo = sharedEnabled ? observedMission : null
+  const demoTrack = useMemo(() => demo ? makeTrack(demo.track) : null, [demo?.run_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { panel } = replay
+  const elapsed = demo ? demo.elapsed_seconds / demo.duration_seconds * timing.arrival : replay.elapsed
+  const playing = demo ? demo.status === 'running' : replay.playing
+  const reported = demo ? demo.events.some((event) => event.kind === 'wildlife') : replay.reported
+  const hydrationEvent = demo?.events.find((event) => event.kind === 'hydration' || event.kind === 'hydration_recovered')
+  const warning = hydrationEvent?.kind === 'hydration' && !hydrationEvent.acknowledged_at ? hydrationEvent : null
   const completed = checked.filter(Boolean).length
   const arrived = elapsed === timing.arrival
   const started = elapsed > 0 || playing
   const progress = Math.round(elapsed / timing.arrival * 100)
   const selectedPlan = planned?.options[option]
   const comparisonTrack = started ? undefined : planned?.options[1 - option]?.track
-  const missionTrack = selectedPlan?.track ?? route
-  const routeName = selectedPlan ? routeLabels[selectedPlan.profile] : routes[route].name
-  const destinationName = planned ? 'Point sur la carte' : destinations[destination].name
+  const missionTrack = demoTrack ?? selectedPlan?.track ?? route
+  const routeName = demo ? routes['access-road'].name : selectedPlan ? routeLabels[selectedPlan.profile] : routes[route].name
+  const destinationName = demo ? destinations.canyon.name : planned ? 'Point sur la carte' : destinations[destination].name
   const positions = actorPositions(missionTrack, elapsed, reported)
   const selectedRobot = robots.find((robot) => robot.id === panel)
+  const selectedDevice = selectedRobot ? demo?.devices[selectedRobot.id] : undefined
   const activeOrder = selectedRobot ? orders[selectedRobot.id] : undefined
   const anyRoverMoving = Object.values(orders).some((order) => roverMoving(order, now))
   for (const { id } of robots) {
     const order = orders[id]
     if (order) positions[id] = roverPosition(order, positions.explorer, now)
+    const reading = demo?.devices[id]?.reading
+    if (reading) positions[id] = reading.position
   }
+  if (demo?.devices.wearable) positions.explorer = demo.devices.wearable.reading.position
   const explorerPosition = useRef(positions.explorer)
   const [explorerLat, explorerLng] = positions.explorer
   const scoutOrder = orders.CH2019
   const roverTarget = roverDraft?.kind === 'waypoint' ? roverDraft.target : activeOrder?.kind === 'waypoint' ? activeOrder.target : undefined
   const radius = roverDraft?.kind === 'patrol' ? patrolRadius : activeOrder?.kind === 'patrol' ? activeOrder.radius : undefined
-  const picker = view !== 'field' ? null
+  const picker = demo || view !== 'field' ? null
     : selectedRobot && roverDraft?.kind === 'waypoint' && !roverDraft.target ? 'rover'
     : picking && panel === 'mission' && !started ? (freeExploration ? 'free' : 'track') : null
 
   useEffect(() => {
     explorerPosition.current = [explorerLat, explorerLng]
   }, [explorerLat, explorerLng])
+
+  useEffect(() => {
+    if (!soundEnabled || !warning || soundedEvent.current === warning.id) return
+    soundedEvent.current = warning.id
+    alarm('warning')
+  }, [soundEnabled, warning])
 
   useEffect(() => {
     if (!reported) return
@@ -108,7 +135,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   }, [reported])
 
   useEffect(() => {
-    if (!anyRoverMoving) return
+    if (demo || !anyRoverMoving) return
     const timer = window.setInterval(() => {
       const time = Date.now()
       setNow(time)
@@ -122,10 +149,10 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
       })
     }, timing.tick)
     return () => window.clearInterval(timer)
-  }, [anyRoverMoving, scoutOrder])
+  }, [demo?.run_id, anyRoverMoving, scoutOrder]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!playing) return
+    if (demo || !playing) return
     const timer = window.setInterval(() => setReplay((state) => {
       if (!state.playing) return state
       const next = Math.min(state.elapsed + timing.tick, timing.arrival)
@@ -135,7 +162,31 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
       return { ...state, elapsed: next, playing: next < timing.arrival }
     }), timing.tick)
     return () => window.clearInterval(timer)
-  }, [playing, missionTrack, orders.CH2019])
+  }, [demo, playing, missionTrack, orders.CH2019])
+
+  async function changeDemo(action: () => Promise<MissionView | null>, enabled: boolean) {
+    setSharedBusy(true)
+    setOperationError(false)
+    try {
+      await action()
+      setSharedEnabled(enabled)
+      openPanel('mission')
+      await refreshMission()
+    } catch {
+      setOperationError(true)
+    } finally {
+      setSharedBusy(false)
+    }
+  }
+
+  async function acknowledgeWarning(id: string) {
+    try {
+      await api.acknowledgeMissionEvent(id)
+      await refreshMission()
+    } catch {
+      setOperationError(true)
+    }
+  }
 
   function openPanel(next: Panel) {
     setRoverDraft(null)
@@ -236,22 +287,34 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
           comparisonTrack={comparisonTrack}
           destinationPin={planned?.position} picker={picker} roverTarget={roverTarget} patrolRadius={radius}
           discovered={discovered} onHazards={() => { openPanel('hazards'); showOnPhone('namib-controls') }}
-          onPickDestination={panel === 'mission' && view === 'field' && !started ? toggleDestinationPicker : undefined}
+          onPickDestination={!demo && panel === 'mission' && view === 'field' && !started ? toggleDestinationPicker : undefined}
           onDestination={selectMapPoint} destinationError={pickError}
           onActor={openPanel} onObservation={() => openPanel('incident')} onGuide={() => setGuide('index')} />
 
         <div className="namib-fleet" aria-label="Robot fleet">
-          {robots.map((robot) => (
+          {robots.map((robot) => {
+            const device = demo?.devices[robot.id]
+            const battery = device?.reading.reading.battery_pct ?? robot.battery - (started ? 1 : 0)
+            return (
             <button key={robot.id} type="button" onClick={() => { openPanel(robot.id); showOnPhone('namib-controls') }} aria-pressed={panel === robot.id}
-              aria-label={`${robot.id}, ${robot.name}, ${robot.battery - (started ? 1 : 0)} percent battery`}>
+              aria-label={`${robot.id}, ${robot.name}, ${battery} percent battery`}>
               <span className={`namib-fleet-art namib-actor--${robot.id}`} aria-hidden="true" />
               <span className="namib-fleet-id"><strong>{robot.id}</strong><small>{robot.name}</small></span>
-              <span className="namib-fleet-battery"><Icon name="battery" size={17} /> {robot.battery - (started ? 1 : 0)}%</span>
+              <span className="namib-fleet-battery"><Icon name="battery" size={17} /> {battery}%{device?.stale && ' · Liaison perdue'}</span>
             </button>
-          ))}
+          )})}
         </div>
 
-        <section className="namib-panel" id="namib-controls" tabIndex={-1} aria-label="Mission controls">
+        <section className={`namib-panel${panel === 'explorer' && demo?.health ? ' namib-panel--health' : ''}`}
+          id="namib-controls" tabIndex={-1} aria-label="Mission controls">
+          {warning && <div className="namib-mission-warning" lang="fr">
+            <p role="alert"><strong>{missionEventTitle(warning)}</strong> · Bracelet · {warning.measurement_pct} %</p>
+            <div>
+              <button type="button" className="namib-secondary" onClick={() => openPanel('explorer')}>Voir Santé</button>
+              <button type="button" className="namib-secondary" onClick={() => setGuide('hydratation')}>Ouvrir le guide</button>
+              <button type="button" className="namib-secondary" onClick={() => void acknowledgeWarning(warning.id)}>Acquitter</button>
+            </div>
+          </div>}
           {panel !== 'mission' && (
             <button className="namib-back" aria-label="Back to mission" onClick={() => openPanel('mission')} type="button">
               <Icon name="close" size={18} />
@@ -268,7 +331,27 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
               <h1 lang={planned ? 'fr' : undefined}>{destinationName}</h1>
               <p className="namib-location">Namib-Naukluft National Park</p>
 
-              {view === 'base' ? (
+              {demo ? (
+                <div className="namib-progress" lang="fr">
+                  <div><strong>Mission partagée</strong><code>{demo.run_id.slice(0, 8)}</code></div>
+                  <progress aria-label="Progression de la mission partagée" value={progress} max={100} />
+                  <a href="#/hq">Ouvrir Star Command</a>
+                  <button type="button" className="namib-secondary" onClick={() => openPanel('explorer')}>Santé de l’explorateur</button>
+                  <button type="button" className="namib-secondary" aria-pressed={soundEnabled} onClick={() => {
+                    if (!soundEnabled) alarm('info')
+                    setSoundEnabled(!soundEnabled)
+                  }}>Alertes sonores</button>
+                  {demo.events.length > 0 && <p>{missionEventTitle(demo.events[0])}</p>}
+                  {view === 'field' && demo.status !== 'complete' && (
+                    <button className="namib-secondary" type="button" disabled={sharedBusy}
+                      onClick={() => void changeDemo(() => api.pauseMission(demo.status === 'running'), true)}>
+                      {demo.status === 'running' ? 'Mettre en pause' : 'Reprendre'}
+                    </button>
+                  )}
+                  {view === 'field' && <button className="namib-secondary" type="button" disabled={sharedBusy}
+                    onClick={() => void changeDemo(api.resetMission, false)}>Terminer la démo</button>}
+                </div>
+              ) : view === 'base' ? (
                 <div className="namib-telemetry">
                   <div><span><Icon name="route" size={17} /> Selected route</span><strong>{routeName}</strong></div>
                   <div><span><Icon name="locate" size={17} /> Explorer position</span><strong>{positions.explorer.map((value) => value.toFixed(4)).join(', ')}</strong></div>
@@ -348,13 +431,20 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                 </a>
               )}
 
-              {view === 'field' && !arrived && (
+              {!demo && view === 'field' && !arrived && (
                 <button className="namib-primary" type="button" disabled={completed !== 3 || picking} onClick={playOrPause}>
                   <Icon name={playing ? 'pause' : 'play'} size={19} />
                   {playing ? 'Pause mission' : started ? 'Resume mission' : 'Start mission'}
                 </button>
               )}
-              {view === 'field' && started && <button className="namib-secondary" type="button" onClick={resetMission}><Icon name="reset" size={17} /> Reset mission</button>}
+              {!demo && view === 'field' && started && <button className="namib-secondary" type="button" onClick={resetMission}><Icon name="reset" size={17} /> Reset mission</button>}
+              {!demo && view === 'field' && !started && (
+                <button className="namib-secondary" type="button" disabled={sharedBusy || picking}
+                  onClick={() => void changeDemo(api.startMission, true)} lang="fr">
+                  {observedMission ? 'Rejoindre la démo partagée' : 'Démarrer la démo partagée'}
+                </button>
+              )}
+              {(operationError || (sharedEnabled && missionError)) && <p role="status" lang="fr">Liaison indisponible · dernier état conservé.</p>}
             </>
           )}
 
@@ -403,7 +493,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                       <div key={receipt.id}>{receipt.id} · {receipt.source_observation_id} · {receipt.received_at}</div>
                     ))}
                   </details>}
-                  {route === 'access-road' && !arrived && elapsed <= timing.observation && (
+                  {!demo && route === 'access-road' && !arrived && elapsed <= timing.observation && (
                     <button className="namib-primary" type="button" onClick={() => openPanel('preview')}>Preview alternate route <Icon name="arrow" size={19} /></button>
                   )}
                 </>
@@ -428,11 +518,17 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
               <h1>{selectedRobot.id}</h1>
               <p className="namib-location">{selectedRobot.name}</p>
               <div className="namib-telemetry">
-                <div><span><Icon name="battery" size={17} /> Battery</span><strong>{selectedRobot.battery - (started ? 1 : 0)}%</strong></div>
-                <div><span><Icon name="radio" size={17} /> Signal</span><strong>{selectedRobot.id === 'CH2019' ? '−71' : '−68'} dBm</strong></div>
+                <div><span><Icon name="battery" size={17} /> Battery</span><strong>{selectedDevice?.reading.reading.battery_pct ?? selectedRobot.battery - (started ? 1 : 0)}%</strong></div>
+                <div><span><Icon name="radio" size={17} /> Signal</span><strong>{selectedDevice?.reading.reading.signal_dbm ?? (selectedRobot.id === 'CH2019' ? '−71' : '−68')} dBm</strong></div>
                 <div><span><Icon name="pin" size={17} /> Position</span><strong>{positions[selectedRobot.id].map((value) => value.toFixed(4)).join(', ')}</strong></div>
+                {selectedDevice?.reading.reading.water_l != null &&
+                  <div><span>Réserve d’eau</span><strong>{selectedDevice.reading.reading.water_l} L</strong></div>}
               </div>
-              {view === 'field' && <fieldset className="namib-robot-commands" lang="fr">
+              {selectedDevice && <p className="namib-location" lang="fr">
+                Dernière télémétrie il y a {selectedDevice.age_seconds} s
+                {selectedDevice.stale && ' · Liaison perdue'}
+              </p>}
+              {!demo && view === 'field' && <fieldset className="namib-robot-commands" lang="fr">
                 <legend>Commandes simulées</legend>
                 {activeOrder && <p role="status" className="namib-location">{
                   activeOrder.kind === 'stopped' ? 'À l’arrêt' : activeOrder.kind === 'patrol' ? 'En ronde' : roverMoving(activeOrder, now) ? 'En route' : 'Point atteint'
@@ -473,7 +569,9 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
             </>
           )}
 
-          {panel === 'explorer' && (
+          {panel === 'explorer' && (demo?.health
+            ? <MissionHealthPanel health={demo.health} age={demo.devices.wearable?.age_seconds} />
+            : (
             <>
               <div className="namib-panel-heading"><span className="namib-panel-icon"><Icon name="locate" size={18} /></span><span>Field status</span></div>
               <h1>Explorer</h1>
@@ -484,7 +582,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                 <div><span>Position</span><strong>{positions.explorer.map((value) => value.toFixed(4)).join(', ')}</strong></div>
               </div>
             </>
-          )}
+          ))}
         </section>
         <div className="namib-live" role="status">{reported ? 'CH2019 reported a possible snake. The sighting is unconfirmed.' : ''}</div>
       </main>
