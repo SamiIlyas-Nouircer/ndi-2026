@@ -124,6 +124,7 @@ Socle commun :
 | **Un café, deux sucres, trois erreurs dans les logs** | logs JSON (stdout + mémoire), `request_id` partout, composants métier (`alerts`, `checklist`, `vigilance`, `mcp`…), page `#/admin/logs`. |
 | **IA qu'à demander (MCP)** | 10 outils dont `find_safe_window` (créneau de sortie sûr), clés lecteur / opérateur, propositions validées par un clic humain sur le cockpit (aucun outil pour valider), mode jury, bouclier anti-injection, prompts et ressources, activité en direct sur la page `#/ia`. Guide et démo : [docs/MCP.md](docs/MCP.md). |
 | **Cyber Escape** | Page `#/escape` : le robot mule QrX16 est piraté, 5 énigmes dans une console (César, réseau, hameçonnage, secret dans le code source, binaire ASCII) pour le reconstruire en 3D avant le coup de chaleur. Réponses, chrono et score vérifiés par `app/escape.py`. Guide : [docs/CYBER_ESCAPE.md](docs/CYBER_ESCAPE.md). |
+| **Pingu prend la page** (Kernel Panic Systems) | Page `#/game` : les balises de la page (`<header>`, `<p>`, `<button>`, `<footer>`…) deviennent plateformes, ressorts et obstacles, Pingu descend jusqu'au pied de page. Moteur repris de `pingu-takes-the-page` dans `frontend/src/game/vendor/` (code tiers, exclu de Sonar), page dans `frontend/src/game/Game.tsx`. |
 
 Avant de commencer : [REGLES_EQUIPE.md](REGLES_EQUIPE.md) (règles de la nuit), puis
 [CONTRIBUTING.md](CONTRIBUTING.md) (comment coder et tester).
