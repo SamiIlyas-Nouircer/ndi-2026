@@ -7,6 +7,9 @@ import { setPin } from '../../pin'
 import { palette } from './palette'
 import { World } from './World'
 
+// Loading the 3D scene can outlast vi.waitFor's 1 s default when the whole suite runs with coverage.
+const waitFor = (check: () => void) => vi.waitFor(check, { timeout: 5000 })
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
@@ -48,7 +51,7 @@ describe('the scene at the top of the IA page', () => {
     gpu.context.mockImplementation(() => null)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { container } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Drawing' }).getAttribute('aria-pressed')).toBe('true'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Drawing' }).getAttribute('aria-pressed')).toBe('true'))
     expect(container.querySelector('svg.desert')).toBeTruthy()
     expect(container.querySelector('.world.is-live')).toBeNull()
   })
@@ -56,24 +59,24 @@ describe('the scene at the top of the IA page', () => {
   it('stays the drawn desert on a computer without a graphics card, unless the person asks for the model', async () => {
     with3d('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')
     const { container } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Drawing' }).getAttribute('aria-pressed')).toBe('true'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Drawing' }).getAttribute('aria-pressed')).toBe('true'))
     expect(container.querySelector('svg.desert')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Relief' }))
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     expect(localStorage.getItem('namib.ia.vue')).toBe('relief')
   })
 
   it('lightens the model on a slow device, then goes back to the drawing if that is not enough', async () => {
     const gpu = with3d()
     const { container } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     await gpu.settle()
     for (let i = 0; i < 7; i++) gpu.frame(200) // five slow pictures in a row: the lighter model
     expect(container.querySelector('.world.is-live')).toBeTruthy()
     for (let i = 0; i < 4; i++) gpu.frame(20) // it keeps up now
     expect(container.querySelector('.world.is-live')).toBeTruthy()
     for (let i = 0; i < 12; i++) gpu.frame(200) // still too slow: the drawing
-    await vi.waitFor(() => expect(container.querySelector('svg.desert')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('svg.desert')).toBeTruthy())
     expect(screen.getByRole('button', { name: 'Drawing' }).getAttribute('aria-pressed')).toBe('true')
     expect(localStorage.getItem('namib.ia.vue')).toBeNull() // the page decided, not the person: nothing is remembered
   })
@@ -82,7 +85,7 @@ describe('the scene at the top of the IA page', () => {
     localStorage.setItem('namib.ia.vue', 'relief')
     const gpu = with3d('SwiftShader')
     const { container } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     await gpu.settle()
     for (let i = 0; i < 30; i++) gpu.frame(200)
     await new Promise((r) => setTimeout(r, 10))
@@ -93,7 +96,7 @@ describe('the scene at the top of the IA page', () => {
     const gpu = with3d()
     sized()
     const { container } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     const camp = container.querySelector('.pin-camp') as HTMLElement
     const pressed = () => screen.getAllByRole('button', { pressed: true }).map((b) => b.textContent)
     expect(pressed()).toEqual(['Relief'])
@@ -111,7 +114,7 @@ describe('the scene at the top of the IA page', () => {
     expect(localStorage.getItem('namib.ia.vue')).toBe('ciel')
 
     fireEvent.click(screen.getByRole('button', { name: 'Drawing' }))
-    await vi.waitFor(() => expect(container.querySelector('svg.desert')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('svg.desert')).toBeTruthy())
     expect(container.querySelector('.pins')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Open the mission map' })).toBeNull()
     expect(localStorage.getItem('namib.ia.vue')).toBe('dessin')
@@ -131,7 +134,7 @@ describe('the scene at the top of the IA page', () => {
     const gpu = with3d()
     const painted = () => gpu.draws.filter((d) => d === 'elements').length // the ground is drawn once per picture
     const { container, rerender } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     expect(container.querySelector('svg.desert')).toBeNull() // the drawing leaves the stage
     await gpu.settle()
     gpu.frame()
@@ -167,7 +170,7 @@ describe('the scene at the top of the IA page', () => {
     const gpu = with3d()
     sized()
     const { container } = render(<World {...look(13)} snap={null} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     const box = container.querySelector('.world') as HTMLElement
     box.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 500 }) as DOMRect
     const camp = container.querySelector('.pin-camp') as HTMLElement
@@ -204,7 +207,7 @@ describe('the scene at the top of the IA page', () => {
     const gpu = with3d()
     const painted = () => gpu.draws.filter((d) => d === 'elements').length
     const { container, unmount } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     await gpu.settle()
     gpu.frame()
     gpu.scrollAway(true)
@@ -226,7 +229,7 @@ describe('the scene at the top of the IA page', () => {
     sized()
     const painted = () => gpu.draws.filter((d) => d === 'elements').length
     const { container, rerender } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     await gpu.settle()
     for (let i = 0; i < 220; i++) gpu.frame(40)
     expect(container.querySelector('[data-pin^="stop-"]')).toBeNull() // they are on the track under the scene
@@ -247,7 +250,7 @@ describe('the scene at the top of the IA page', () => {
     const gpu = with3d()
     sized()
     const { container, rerender } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     await gpu.settle()
     for (let i = 0; i < 220; i++) gpu.frame(40)
     const drawn = () => {
@@ -273,7 +276,7 @@ describe('the scene at the top of the IA page', () => {
   it('tells more about the explorer and the robots on their labels', async () => {
     with3d()
     const { container } = render(<World {...look(13)} snap={snapshot} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     expect(container.querySelector('.pin-explorer u')?.textContent).toMatch(/^hydration \d+% · SpO₂ \d+%$/)
     expect(container.querySelector('.pin-rover u')?.textContent).toContain(' · ')
     expect(container.querySelector('.pin-camp u')).toBeNull()
@@ -287,7 +290,7 @@ describe('the scene at the top of the IA page', () => {
     HTMLElement.prototype.requestFullscreen = enter
     document.exitFullscreen = leave
     const { container } = render(<Assistant />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: 'Full screen' }))
     expect(enter).toHaveBeenCalledTimes(1)
     expect(enter.mock.instances[0]).toBe(container.querySelector('.ia-top')) // the scene and the line of defense under it
@@ -299,7 +302,7 @@ describe('the scene at the top of the IA page', () => {
     // The page also says in words what the model shows: a proposal waits, and the pulse of the link.
     expect(await screen.findByText(/proposals? waiting/)).toBeTruthy()
     expect(screen.getByRole('img', { name: /^AI activity: \d+ requests, \d+ refused$/ })).toBeTruthy()
-    await vi.waitFor(() => expect(container.querySelector('.ridge-stop.is-asked')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.ridge-stop.is-asked')).toBeTruthy())
   })
 
   it('shows the audit of the defences on the line of defense, then lets go', async () => {
@@ -311,12 +314,12 @@ describe('the scene at the top of the IA page', () => {
     const seen = vi.fn()
     Element.prototype.scrollIntoView = seen
     const { container } = render(<Assistant auditMs={150} />)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     fireEvent.click(await screen.findByRole('button', { name: 'Test the defences' }))
     const caption = () => container.querySelector('.ridge figcaption')?.textContent ?? ''
-    await vi.waitFor(() => expect(caption()).toContain('13 attacks launched, 13 repelled'))
+    await waitFor(() => expect(caption()).toContain('13 attacks launched, 13 repelled'))
     expect(seen).toHaveBeenCalled() // the page came back up to the scene and its track, where the audit is played
-    await vi.waitFor(() => expect(caption()).not.toContain('Audit'))
+    await waitFor(() => expect(caption()).not.toContain('Audit'))
   })
 
   it('takes a person on a guided tour of the seven checkpoints', async () => {
@@ -324,22 +327,22 @@ describe('the scene at the top of the IA page', () => {
     serveApi()
     const { container } = render(<Assistant tourMs={130} />)
     await screen.findByText(/the operator key is needed\./)
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     const open = () => container.querySelector('.ridge-stop.is-open')?.textContent ?? ''
     fireEvent.click(screen.getByRole('button', { name: 'Guided tour of the 7 checks' }))
-    await vi.waitFor(() => expect(open()).toContain('AI'))
+    await waitFor(() => expect(open()).toContain('AI'))
     expect(screen.getByRole('button', { name: 'Stop the tour' }).getAttribute('aria-pressed')).toBe('true')
-    await vi.waitFor(() => expect(open()).toContain('Shield'))
-    await vi.waitFor(() => expect(open()).toContain('Cockpit'))
+    await waitFor(() => expect(open()).toContain('Shield'))
+    await waitFor(() => expect(open()).toContain('Cockpit'))
     // At the end the eye goes home and the button is ready again.
-    await vi.waitFor(() => expect(container.querySelector('.ridge-stop.is-open')).toBeNull())
+    await waitFor(() => expect(container.querySelector('.ridge-stop.is-open')).toBeNull())
     expect(screen.getByRole('button', { name: 'Guided tour of the 7 checks' })).toBeTruthy()
 
     // A person who picks a checkpoint takes over from the tour.
     fireEvent.click(screen.getByRole('button', { name: 'Guided tour of the 7 checks' }))
-    await vi.waitFor(() => expect(open()).toContain('AI'))
+    await waitFor(() => expect(open()).toContain('AI'))
     fireEvent.click(screen.getByRole('button', { name: /^Format check/ }))
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Guided tour of the 7 checks' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guided tour of the 7 checks' })).toBeTruthy())
     await new Promise((r) => setTimeout(r, 300))
     expect(open()).toContain('Format')
   })
@@ -349,7 +352,7 @@ describe('the scene at the top of the IA page', () => {
     serveApi()
     const { container } = render(<Assistant />)
     await screen.findByText('Sesriem, 14:00')
-    await vi.waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
+    await waitFor(() => expect(container.querySelector('.world.is-live')).toBeTruthy())
     const hero = container.querySelector('.ia-hero') as HTMLElement
     hero.getBoundingClientRect = () => ({ left: 0, width: 1000 }) as DOMRect
     fireEvent.pointerDown(container.querySelector('.sun-handle') as Element, { clientX: 500 })
