@@ -19,6 +19,10 @@ This plan applies the team rules in `REGLES_EQUIPE.md`, the contribution workflo
 
 The two-browser check ran against the Vite and FastAPI dev servers. It proved the shared field and QG run, duplicate observation receipts, the 55% simulated hydration warning, contextual guide, stale QrX16, QG acknowledgement and reset. The warning run uses the bodyHealth classification and anatomy components with the run's own samples. The standalone critical simulation and SOS are separate and have not yet been connected to this run. Google menu and camera behavior passed the stubbed integration tests. The local key made the control selectable, but live Google relief did not become ready in the browser check. The local map remained usable.
 
+The pinned shared browser run was `6983f6321ae94a6dbbff77368205a3f1`, with hydration event `6983f6321ae94a6dbbff77368205a3f1:3` acknowledged on the QG browser. At phone widths of 360 and 390 px, the 844 px viewport has a 611 px map. Chromium verified sheet expansion, return to the map, the health entry, and zoom tools under their toggle. Captures are in `mockups/map-bodyhealth/telemetry/` in the shared workspace. The full backend suite and the 309-test frontend suite passed. The later sound refinement also passed focused alarm and map tests.
+
+The three additional PR #30 observations are in the current CH2019 catalogue. A rover reaching a flood-wash point is covered by the cockpit test. Live destination changes during a walk, the automatic scan mode and its mapped coverage trail remain open.
+
 ## What exists today
 
 | Surface | Current behavior and integration point |

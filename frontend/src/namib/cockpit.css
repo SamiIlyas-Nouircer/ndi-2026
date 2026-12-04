@@ -339,7 +339,7 @@
 .namib .namib-mobile-deck, .namib .namib-sheet-toggle { display: none; }
 @media (min-width: 701px) {
   .namib .is-health-sheet { background: var(--paper); }
-  .namib .is-health-sheet > .namib-map-shell { right: min(48%, 580px); }
+  .namib .is-health-sheet > .namib-map-shell { right: calc(min(46%, 560px) + 32px); }
   .namib-panel--health { max-height: calc(100% - 105px); }
 }
 
@@ -369,6 +369,7 @@
     gap: 8px; width: 100%; padding: 7px 12px; border: 0; border-radius: 10px;
     background: var(--sage); color: var(--pine); font-weight: 800;
   }
+  .namib .namib-sheet-toggle.is-warning { background: #fff2d7; color: #5f370d; }
   .namib .namib-panel { padding: 8px 12px; }
   .namib-sheet-details { padding: 10px 4px; }
   .namib-panel:not(.is-sheet-open) .namib-sheet-details { display: none; }

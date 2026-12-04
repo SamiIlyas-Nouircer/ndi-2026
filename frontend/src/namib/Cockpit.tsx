@@ -67,8 +67,8 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const [sharedEnabled, setSharedEnabled] = useState(false)
   const [operationError, setOperationError] = useState(false)
   const [sharedBusy, setSharedBusy] = useState(false)
-  const [soundEnabled, setSoundEnabled] = useState(false)
-  const soundedEvent = useRef<string | null>(null)
+  const [soundEnabled, setSoundEnabled] = useState(() => sessionStorage.getItem('namib-mission-sound') === 'on')
+  const soundedEvent = useRef<string | null>(sessionStorage.getItem('namib-mission-sounded'))
   const { data: observedMission, error: missionError, refresh: refreshMission } = usePoll(api.mission, 1000)
   const demo = sharedEnabled ? observedMission : null
   const demoTrack = useMemo(() => demo ? makeTrack(demo.track) : null, [demo?.run_id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -115,6 +115,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   useEffect(() => {
     if (!soundEnabled || !warning || soundedEvent.current === warning.id) return
     soundedEvent.current = warning.id
+    sessionStorage.setItem('namib-mission-sounded', warning.id)
     alarm('warning')
   }, [soundEnabled, warning])
 
@@ -334,7 +335,8 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
 
         <section className={`namib-panel${panel === 'explorer' && demo?.health ? ' namib-panel--health' : ''}${sheetOpen ? ' is-sheet-open' : ''}`}
           id="namib-controls" tabIndex={-1} aria-label="Mission controls">
-          <button className="namib-sheet-toggle" type="button" lang="fr" aria-expanded={sheetOpen} aria-controls="namib-sheet-details"
+          <button className={`namib-sheet-toggle${warning && !sheetOpen ? ' is-warning' : ''}`}
+            type="button" lang="fr" aria-expanded={sheetOpen} aria-controls="namib-sheet-details"
             onClick={() => {
               if (sheetOpen) setSheetOpen(false)
               else openPanel('mission')
@@ -375,6 +377,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                   <button type="button" className="namib-secondary" onClick={() => openPanel('explorer')}>Santé de l’explorateur</button>
                   <button type="button" className="namib-secondary" aria-pressed={soundEnabled} onClick={() => {
                     if (!soundEnabled) alarm('info')
+                    sessionStorage.setItem('namib-mission-sound', soundEnabled ? 'off' : 'on')
                     setSoundEnabled(!soundEnabled)
                   }}>Alertes sonores</button>
                   {demo.events.length > 0 && <p>{missionEventTitle(demo.events[0])}</p>}
