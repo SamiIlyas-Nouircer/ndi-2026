@@ -45,7 +45,7 @@ function showOnPhone(id: 'namib-expedition-map' | 'namib-controls') {
   }
 }
 
-export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) {
+export function Cockpit({ backToCockpit = false, healthView = false }: { backToCockpit?: boolean; healthView?: boolean }) {
   const [destination, setDestination] = useState<Destination>('canyon')
   const [route, setRoute] = useState<RouteId>('access-road')
   const [planned, setPlanned] = useState<ReturnType<typeof planDestination>>(null)
@@ -61,21 +61,22 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   const [now, setNow] = useState(Date.now)
   const [checked, setChecked] = useState([false, false, false])
   const [guide, setGuide] = useState<GuideId | 'index' | null>(null)
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [sheetExpanded, setSheetOpen] = useState(false)
+  const sheetOpen = healthView || sheetExpanded
   const [view, setView] = useState<'field' | 'base'>('field')
   const [replay, setReplay] = useState(initialReplay)
   const [rerouted, setRerouted] = useState(false)
   const [incidentView, setIncidentView] = useState<IncidentView | null>(null)
   const [incidentLoadError, setIncidentLoadError] = useState(false)
-  const [sharedEnabled, setSharedEnabled] = useState(false)
+  const [sharedRunId, setSharedRunId] = useState(() => sessionStorage.getItem('namib-mission-run'))
   const [operationError, setOperationError] = useState(false)
   const [sharedBusy, setSharedBusy] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(() => sessionStorage.getItem('namib-mission-sound') === 'on')
   const soundedEvent = useRef<string | null>(sessionStorage.getItem('namib-mission-sounded'))
   const { data: observedMission, error: missionError, refresh: refreshMission } = usePoll(api.mission, 1000)
-  const demo = sharedEnabled ? observedMission : null
+  const demo = observedMission && observedMission.run_id === sharedRunId ? observedMission : null
   const demoTrack = useMemo(() => demo ? makeTrack(demo.track) : null, [demo?.run_id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const { panel } = replay
+  const panel = healthView ? 'explorer' : replay.panel
   const elapsed = demo ? demo.elapsed_seconds / demo.duration_seconds * timing.arrival : replay.elapsed
   const playing = demo ? demo.status === 'running' : replay.playing
   const reported = demo ? demo.events.some((event) => event.kind === 'wildlife') : replay.reported
@@ -115,6 +116,10 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   useEffect(() => {
     explorerPosition.current = [explorerLat, explorerLng]
   }, [explorerLat, explorerLng])
+
+  useEffect(() => {
+    if (healthView) showOnPhone('namib-controls')
+  }, [healthView])
 
   useEffect(() => {
     if (!soundEnabled || !warning || soundedEvent.current === warning.id) return
@@ -179,8 +184,11 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
     setSharedBusy(true)
     setOperationError(false)
     try {
-      await action()
-      setSharedEnabled(enabled)
+      const result = await action()
+      const runId = enabled ? result?.run_id ?? null : null
+      setSharedRunId(runId)
+      if (runId) sessionStorage.setItem('namib-mission-run', runId)
+      else sessionStorage.removeItem('namib-mission-run')
       openPanel('mission')
       await refreshMission()
     } catch {
@@ -202,7 +210,15 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
   function openPanel(next: Panel) {
     setSheetOpen(true)
     setRoverDraft(null)
-    setReplay((state) => ({ ...state, panel: next }))
+    const openHealthRoute = backToCockpit && demo && next === 'explorer'
+    setReplay((state) => ({ ...state, panel: openHealthRoute ? 'mission' : next }))
+    if (openHealthRoute) location.hash = '#/map/sante'
+    else if (healthView) location.hash = '#/map'
+  }
+
+  function collapseSheet() {
+    setSheetOpen(false)
+    if (healthView) location.hash = '#/map'
   }
 
   function openFieldDetails(next: Panel) {
@@ -331,7 +347,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
 
         <nav className="namib-mobile-deck" aria-label="Navigation de terrain" lang="fr">
           <button type="button" aria-pressed={!sheetOpen} onClick={() => {
-            setSheetOpen(false)
+            collapseSheet()
             showOnPhone('namib-expedition-map')
           }}><Icon name="map" size={17} /> Carte</button>
           <button type="button" aria-pressed={sheetOpen && panel === 'explorer'}
@@ -367,7 +383,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
           <button className={`namib-sheet-toggle${warning && !sheetOpen ? ' is-warning' : ''}`}
             type="button" lang="fr" aria-expanded={sheetOpen} aria-controls="namib-sheet-details"
             onClick={() => {
-              if (sheetOpen) setSheetOpen(false)
+              if (sheetOpen) collapseSheet()
               else openPanel('mission')
             }}>
             <span>{warning && !sheetOpen ? 'Hydratation basse' : destinationName}</span>
@@ -377,7 +393,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
           {warning && warning.severity !== 'critical' && <div className="namib-mission-warning" lang="fr">
             <p role="alert"><strong>{missionEventTitle(warning)}</strong> · Bracelet · {warning.measurement_pct} %</p>
             <div>
-              <button type="button" className="namib-secondary" onClick={() => openPanel('explorer')}>Voir Santé</button>
+              <button type="button" className="namib-secondary" onClick={() => openFieldDetails('explorer')}>Voir Santé</button>
               <button type="button" className="namib-secondary" onClick={() => setGuide('hydratation')}>Ouvrir le guide</button>
               <button type="button" className="namib-secondary" onClick={() => void acknowledgeWarning(warning.id)}>Acquitter</button>
             </div>
@@ -403,7 +419,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                   <div><strong>Mission partagée</strong><code>{demo.run_id.slice(0, 8)}</code></div>
                   <progress aria-label="Progression de la mission partagée" value={progress} max={100} />
                   <a href="#/hq">Ouvrir Star Command</a>
-                  <button type="button" className="namib-secondary" onClick={() => openPanel('explorer')}>Santé de l’explorateur</button>
+                  <button type="button" className="namib-secondary" onClick={() => openFieldDetails('explorer')}>Santé de l’explorateur</button>
                   <button type="button" className="namib-secondary" aria-pressed={soundEnabled} onClick={() => {
                     if (!soundEnabled) alarm('info')
                     sessionStorage.setItem('namib-mission-sound', soundEnabled ? 'off' : 'on')
@@ -533,7 +549,7 @@ export function Cockpit({ backToCockpit = false }: { backToCockpit?: boolean }) 
                   Démarrer la démo critique
                 </button>
               )}
-              {(operationError || (sharedEnabled && missionError)) && <p role="status" lang="fr">Liaison indisponible · dernier état conservé.</p>}
+              {(operationError || (sharedRunId && missionError)) && <p role="status" lang="fr">Liaison indisponible · dernier état conservé.</p>}
             </>
           )}
 

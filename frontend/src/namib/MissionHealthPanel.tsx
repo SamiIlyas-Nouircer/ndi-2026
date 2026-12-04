@@ -23,7 +23,6 @@ export function MissionHealthPanel({ health, age }: {
       <div className="bh namib-health-anatomy">
         <Anatomy3D zones={health.zones} risk={health.risk} />
       </div>
-      <a href="#/bodyhealth">Ouvrir bodyHealth</a>
     </div>
   )
 }
