@@ -3,8 +3,9 @@ import type { BodyWeather } from '../api'
 type Props = { weather: BodyWeather | null; error: string | null; onRefresh: () => void }
 
 const BADGE = { critical: 'Danger', warning: 'Vigilance', normal: 'Dégagé' }
+const WX_SOURCE = { simulator: 'Simulateur', openweathermap: 'OWM', 'open-meteo': 'Open-Meteo' }
 
-// BodyGuard's weather card: conditions where the explorer is, storm and heat-rise alerts.
+// Weather card: conditions at explorer coordinates plus storm and heat-rise hazard alerts.
 export function WeatherWidget({ weather, error, onRefresh }: Props) {
   if (!weather) {
     return error ? (
@@ -37,7 +38,10 @@ export function WeatherWidget({ weather, error, onRefresh }: Props) {
           <h2 className="bh-caps">Météo</h2>
           <span className="bh-wx-place">{weather.location}</span>
         </span>
-        <span className={`bh-badge risk-${level}`}>{BADGE[level]}</span>
+        <span className="bh-row-tight">
+          {weather.source && <span className="bh-tag">{WX_SOURCE[weather.source]}</span>}
+          <span className={`bh-badge risk-${level}`}>{BADGE[level]}</span>
+        </span>
       </div>
 
       <div className="bh-row bh-wx-now">

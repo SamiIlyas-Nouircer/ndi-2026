@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.0",
+    "gsap": "3.15.1",
     "leaflet": "1.9.4",
     "ogl": "1.0.11",
     "open-anatomy-3d": "0.1.0",

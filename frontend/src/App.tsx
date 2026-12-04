@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import './App.css'
 import { AlertBanner } from './components/AlertBanner'
 import { McpProposals } from './components/McpProposals'
+import { takeHandoff } from './portale/handoff'
 import { Assistant } from './pages/Assistant'
 import { Checklist } from './pages/Checklist'
 import { Cockpit } from './pages/Cockpit'
@@ -11,16 +12,20 @@ import { Incident } from './pages/Incident'
 import { Vigilance } from './pages/Vigilance'
 
 const MapCockpit = lazy(() => import('./namib/Cockpit').then(({ Cockpit }) => ({ default: Cockpit })))
+const Portale = lazy(() => import('./portale/Portale').then(({ Portale }) => ({ default: Portale })))
 const BodyHealth = lazy(() => import('./bodyhealth/BodyHealth').then(({ BodyHealth }) => ({ default: BodyHealth })))
+const Escape = lazy(() => import('./escape/Escape').then(({ Escape }) => ({ default: Escape })))
 
 // Minimal hash router: no dependency, works with the SPA fallback of the backend.
 const ROUTES = {
+  accueil: { label: 'Accueil', page: Portale },
   home: { label: 'Cockpit', page: Cockpit },
   map: { label: 'Carte', page: MapCockpit },
   checklist: { label: 'Check-list', page: Checklist },
   vigilance: { label: 'Vigilance', page: Vigilance },
   bodyhealth: { label: 'bodyHealth', page: BodyHealth },
   hq: { label: 'QG', page: HQ },
+  escape: { label: 'Escape', page: Escape },
   ia: { label: 'IA', page: Assistant },
   'admin/logs': { label: 'Logs', page: Logs },
   incidents: { label: 'Incidents', page: Incident },
@@ -52,27 +57,50 @@ function useRoute(): RouteState {
   }
   const [route, setRoute] = useState<RouteState>(read)
   useEffect(() => {
-    const on = () => setRoute(read())
+    const on = () => {
+      setRoute(read())
+      document.documentElement.scrollTop = 0 // leaving the long intro: start the page at its top
+    }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
   return route
 }
 
+// Rendered only on the first page after the landing: the white of the portal fading out.
+function PortalOut() {
+  const [on] = useState(takeHandoff)
+  return on ? <div className="portal-out" aria-hidden="true" /> : null
+}
+
 export default function App() {
   const route = useRoute()
+  if (route.route === 'accueil') {
+    // The Portale intro: full screen, GSAP and its photos load only here.
+    return (
+      <Suspense fallback={<main aria-busy="true" />}>
+        <Portale />
+      </Suspense>
+    )
+  }
   if (route.route === 'map') {
     return (
       <Suspense fallback={<main aria-busy="true">Chargement de la carte…</main>}>
-        <MapCockpit backToCockpit />
+        <PortalOut />
+        <div key={route.route} className="enter">
+          <MapCockpit backToCockpit />
+        </div>
       </Suspense>
     )
   }
   if (route.route === 'bodyhealth') {
-    // Full-screen like the map: BodyGuard's dark dashboard brings its own header.
+    // Full-screen like the map: bodyHealth brings its own header.
     return (
       <Suspense fallback={<main aria-busy="true">Chargement de bodyHealth…</main>}>
-        <BodyHealth />
+        <PortalOut />
+        <div key={route.route} className="enter">
+          <BodyHealth />
+        </div>
       </Suspense>
     )
   }
@@ -81,8 +109,12 @@ export default function App() {
     return (
       <>
         <a className="skip" href="#main">Aller au contenu</a>
-        <header className="topbar">
-          <strong>Namib</strong>
+        <PortalOut />
+        <header className="topbar enter-bar">
+          <a className="brand" href="#/accueil">
+            <span className="brand-dot" aria-hidden="true" />
+            Namib
+          </a>
           <nav aria-label="Navigation principale">
             {(Object.keys(ROUTES) as Route[]).map((name) => (
               <a key={name} href={name === 'home' ? '#/' : `#/${name}`} aria-current={name === 'incidents' ? 'page' : undefined}>
@@ -93,7 +125,7 @@ export default function App() {
         </header>
         <AlertBanner />
         <McpProposals variant="banner" />
-        <main id="main">
+        <main id="main" key={route.route} className="enter">
           <Incident key={route.incidentId ?? route.incidentError} incidentId={route.incidentId} routeError={route.incidentError} />
         </main>
       </>
@@ -106,8 +138,12 @@ export default function App() {
       <a className="skip" href="#main">
         Aller au contenu
       </a>
-      <header className="topbar">
-        <strong>Namib</strong>
+      <PortalOut />
+      <header className="topbar enter-bar">
+        <a className="brand" href="#/accueil">
+          <span className="brand-dot" aria-hidden="true" />
+          Namib
+        </a>
         <nav aria-label="Navigation principale">
           {(Object.keys(ROUTES) as Route[]).filter((name) => name !== 'incidents').map((r) => (
             <a key={r} href={r === 'home' ? '#/' : `#/${r}`} aria-current={route.route === r ? 'page' : undefined}>
@@ -118,8 +154,10 @@ export default function App() {
       </header>
       <AlertBanner />
       {route.route !== 'ia' && <McpProposals variant="banner" />}
-      <main id="main">
-        <Page />
+      <main id="main" key={route.route} className="enter">
+        <Suspense fallback={<p aria-busy="true">Chargement…</p>}>
+          <Page />
+        </Suspense>
       </main>
       <footer className="foot">
         Astuce : <code>curl {location.host}</code> affiche le cockpit en mode terminal.

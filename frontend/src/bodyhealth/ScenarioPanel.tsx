@@ -4,19 +4,45 @@ import { RISK_LABEL } from './labels'
 type Props = {
   scenarios: BodyScenario[]
   activeId: string | null
+  autoSim: boolean
+  nextInS: number | null
   busy: boolean
   onStart: (id: string) => void
+  onRandom: () => void
+  onToggleAuto: (enabled: boolean) => void
   onStop: () => void
   onReset: () => void
 }
 
-// Demo situations for the jury: one tap shows the incident, the body zone and the first aid.
-export function ScenarioPanel({ scenarios, activeId, busy, onStart, onStop, onReset }: Props) {
+// Demo situations + random auto-simulation controls for real-time testing.
+export function ScenarioPanel({
+  scenarios,
+  activeId,
+  autoSim,
+  nextInS,
+  busy,
+  onStart,
+  onRandom,
+  onToggleAuto,
+  onStop,
+  onReset,
+}: Props) {
   return (
     <div className="bh-stack">
       <div className="bh-row">
-        <span className="bh-small">Choisir une situation à simuler</span>
+        <button
+          type="button"
+          className={`bh-chip ${autoSim ? 'ok' : ''}`}
+          aria-pressed={autoSim}
+          disabled={busy}
+          onClick={() => onToggleAuto(!autoSim)}
+        >
+          Auto : {autoSim ? `ON${nextInS !== null ? ` (${nextInS} s)` : ''}` : 'OFF'}
+        </button>
         <span className="bh-row-tight">
+          <button type="button" className="bh-chip" disabled={busy} onClick={onRandom}>
+            Aléatoire
+          </button>
           {activeId && (
             <button type="button" className="bh-chip warn" disabled={busy} onClick={onStop}>
               Arrêter

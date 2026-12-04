@@ -108,9 +108,7 @@ def require_human(request: Request, typed_pin: str | None) -> None:
         guard.hit(client)
         if guard.blocked(client):
             at = request.app.state.clock()
-            get_activity(request).add(
-                at, "pin", "inconnu", "trop_de_requetes", detail="5 codes PIN faux : blocage 5 min"
-            )
+            get_activity(request).add(at, "pin", "inconnu", "trop_de_requetes", detail="5 wrong PINs: locked for 5 min")
         raise HTTPException(403, "wrong cockpit PIN")
 
 
@@ -138,7 +136,7 @@ def decide(
     except ActionError as exc:
         raise HTTPException(404, str(exc)) from exc
     ref = f" {action.result_ref}" if action.result_ref else ""
-    detail = f"{action.id} validée par l'humain{ref}" if approve else f"{action.id} refusée par l'humain"
+    detail = f"{action.id} approved by the human{ref}" if approve else f"{action.id} declined by the human"
     get_activity(request).add(now(), action.tool, HUMAN, "confirme" if approve else "annule", detail=detail)
     log.info("mcp action decided", component="mcp", action=action.id, tool=action.tool, decision=data.decision)
     return ActionView(**action.public())
@@ -153,9 +151,9 @@ def set_link(
     security = get_security(request)
     security.paused = not data.active
     if data.active:
-        get_activity(request).add(now(), "liaison", HUMAN, "connexion", detail="liaison IA rétablie par l'humain")
+        get_activity(request).add(now(), "liaison", HUMAN, "connexion", detail="AI link restored by the human")
     else:
-        get_activity(request).add(now(), "liaison", HUMAN, "liaison_coupee", detail="liaison IA coupée par l'humain")
+        get_activity(request).add(now(), "liaison", HUMAN, "liaison_coupee", detail="AI link cut by the human")
     log.warn("mcp link switched", component="mcp", active=data.active)
     return LinkState(link_active=data.active)
 
@@ -168,7 +166,7 @@ def create_jury_key(request: Request, now: Now, log: Log, x_cockpit_pin: str | N
         key, expires = get_security(request).issue_jury_key(now())
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
-    get_activity(request).add(now(), "cle_jury", HUMAN, "ok", detail="clé jury créée, valable 30 min")
+    get_activity(request).add(now(), "cle_jury", HUMAN, "ok", detail="jury key created, valid for 30 min")
     log.info("jury key issued", component="mcp", expires_at=expires.isoformat())
     return JuryKey(key=key, expires_at=expires)
 
@@ -177,7 +175,7 @@ def create_jury_key(request: Request, now: Now, log: Log, x_cockpit_pin: str | N
 def revoke_jury_keys(request: Request, now: Now, log: Log, x_cockpit_pin: str | None = Header(default=None)) -> Revoked:
     require_human(request, x_cockpit_pin)
     count = get_security(request).revoke_jury_keys()
-    get_activity(request).add(now(), "cle_jury", HUMAN, "annule", detail=f"{count} clé(s) jury révoquée(s)")
+    get_activity(request).add(now(), "cle_jury", HUMAN, "annule", detail=f"{count} jury key(s) revoked")
     log.info("jury keys revoked", component="mcp", count=count)
     return Revoked(revoked=count)
 

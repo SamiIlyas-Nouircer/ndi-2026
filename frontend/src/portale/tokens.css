@@ -1,0 +1,52 @@
+/* Portale design tokens. Scoped to .portale (not :root) so the rest of the app keeps its own.
+   1 design px = var(--u): designed at 1440 x 900 on desktop, 415 x 900 below 1024 px. */
+.portale {
+  --u: min(calc(100vw / 1440), calc(100svh / 760));
+
+  --white: #ffffff;
+  --ink: #151515;
+  --ink-button: #161616;
+  --ink-header: #161515;
+  --grey: #717171;
+  --steel: #99b6d2;
+  --glass: rgba(168, 168, 168, 0.2);
+  --glass-edge: rgba(255, 255, 255, 0.2);
+  --glass-shine: rgba(255, 255, 255, 0.25);
+  --sky-tint: rgba(126, 25, 12, 0.4);
+  --cursor-fill: rgba(255, 255, 255, 0.2);
+  --cursor-edge: rgba(255, 255, 255, 0.6);
+
+  --font: 'Geist', system-ui, -apple-system, sans-serif;
+  --fit-display: 0.93;
+  --fit: 0.915;
+  --cap: 0.71;
+  --display-size: calc(96 * var(--fit-display) * var(--u));
+  --display-leading: calc(91.5 * var(--u));
+  --body-size: calc(20 * var(--fit) * var(--u));
+  --body-leading: calc(23 * var(--u));
+  --small-size: calc(16 * var(--fit) * var(--u));
+  --nav-size: calc(14 * var(--fit) * var(--u));
+  --ui-size: calc(16 * var(--fit) * var(--u));
+  --counter-size: calc(28 * var(--fit) * var(--u));
+  --card-text-size: calc(40px * var(--fit));
+
+  --edge: calc(20 * var(--u));
+  --bottom: calc(40 * var(--u));
+  --pill: 100px;
+  --radius-s: 2px;
+  --pill-h: calc(39 * var(--u));
+  --button-h: calc(47 * var(--u));
+  --icon: calc(23 * var(--u));
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (max-width: 1023px) {
+  .portale {
+    --u: min(calc(100vw / 415), calc(100svh / 760));
+    --display-size: calc(48 * var(--fit-display) * var(--u));
+    --display-leading: calc(45.75 * var(--u));
+    --body-size: calc(18 * var(--fit) * var(--u));
+    --body-leading: calc(20.7 * var(--u));
+    --ui-size: calc(14 * var(--fit) * var(--u));
+  }
+}

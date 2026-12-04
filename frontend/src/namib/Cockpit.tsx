@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type IncidentView } from '../api'
 import { FieldGuide } from './FieldGuide'
-import type { GuideId } from './fieldGuide'
+import type { GuideId } from './fieldGuideData'
 import { Icon } from './Icon'
 import { MissionMap } from './MissionMap'
 import { actorPositions, destinations, observation, routes, timing, type ActorId, type Coordinate, type Destination, type RouteId } from './mission'

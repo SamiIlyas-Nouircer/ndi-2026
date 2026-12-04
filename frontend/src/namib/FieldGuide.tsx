@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from './Icon'
-import { guideArticles, type GuideArticle, type GuideId } from './fieldGuide'
+import { guideArticles, type GuideArticle, type GuideId } from './fieldGuideData'
 import type { Coordinate } from './mission'
 import './fieldGuide.css'
 

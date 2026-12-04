@@ -1,42 +1,42 @@
+/* The app shares the landing's Portale look. Text colours are checked for WCAG AA. */
 :root {
+  --terracotta: #a26a48;
+  --terracotta-deep: #8a5536; /* white text on it: 6.1:1 */
+  --sand: #dbbea9;
+  --dusk: #99b6d2;
+  --steel: #99b6d2;
+  --ink: #151515;
+  --white: #ffffff;
+  --mono: ui-monospace, 'Geist Mono', SFMono-Regular, Menlo, monospace;
+  --tap: 56px; /* an exhausted explorer in the sun: big targets */
+  --ease: cubic-bezier(.22, 1, .36, 1);
+
+  /* Portale: white page, ink type and buttons, frosted glass, steel blue accents */
   --bg: #ffffff;
-  --fg: #1a1a2e;
-  --card: #f7f7fb;
-  --border: #dcdce6;
-  --muted: #5c5c70;
-  --accent: #4b3fd8;
-  --err: #c0262d;
-  --warn: #a86400;
-  --ok: #1d7a3a;
-  --danger-bg: #fde8e8;
-  --warn-bg: #fff4e0;
-  --ok-bg: #e6f6ea;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fg: var(--ink);
+  --card: rgba(255, 255, 255, 0.72);
+  --border: rgba(21, 21, 21, 0.09);
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --muted: #717171; /* 4.8:1 on white */
+  --accent: var(--ink);
+  --on-accent: var(--white);
+  --err: #b3261e;
+  --warn: var(--terracotta-deep);
+  --ok: #2e5c86;
+  --danger-bg: #fbe9e7;
+  --warn-bg: #f6ece5;
+  --ok-bg: #eaf1f8;
+  --backdrop: radial-gradient(120% 70% at 50% -10%, #e3edf7 0%, #ffffff 55%) ;
+  font-family: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 18px; /* readable at arm's length, in the sun, when exhausted */
   line-height: 1.5;
   color: var(--fg);
   background: var(--bg);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #12121c;
-    --fg: #ececf4;
-    --card: #1b1b28;
-    --border: #33334a;
-    --muted: #a0a0b8;
-    --accent: #8c82ff;
-    --err: #ff6b70;
-    --warn: #ffb340;
-    --ok: #5fd68a;
-    --danger-bg: #3a1518;
-    --warn-bg: #3a2a10;
-    --ok-bg: #12301c;
-  }
+  -webkit-font-smoothing: antialiased;
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; }
+body { margin: 0; min-height: 100vh; background: var(--backdrop) fixed; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }

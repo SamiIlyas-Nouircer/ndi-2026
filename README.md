@@ -29,6 +29,44 @@ make dev          # API :8080 (auto-reload) + Vite :5173 (proxy /api et /mcp)
 
 Doc interactive de l'API : http://localhost:8080/docs
 
+## Interface « Portale »
+
+L'app ouvre le cockpit par défaut. L'intro « Portale » reste disponible via **Accueil**
+(`#/accueil`), avec un accès direct au cockpit même pendant le chargement :
+préchargeur blanc (grand logotype pâle, compteur jusqu'à 100 % calé sur les octets réellement
+téléchargés), la photo du désert grandit depuis le centre, la lumière de la carte de verre
+s'allume en vacillant, puis le titre « Seul dans le Namib / Jamais seul » apparaît mot à mot. Au
+défilement, l'écran reste épinglé : la caméra avance, la carte se tourne vers nous, son contour
+s'allume, elle se remplit de blanc et déborde de l'écran ; le second écran « Tout est prêt / avant
+de partir » apparaît avec la carte qui flotte et suit le pointeur. **Entrer dans le cockpit** mène
+à l'app. Animations GSAP + ScrollTrigger (seule dépendance ajoutée, `gsap` 3.15.1 épinglée, chargée
+uniquement sur cette page), police Geist, images hébergées par Uberdesigner. Avec
+`prefers-reduced-motion`, pas de compteur ni de zoom : un simple fondu entre les deux écrans.
+
+Dans le reste de l'app : palette terracotta / sable / crépuscule / encre (contrastes AA vérifiés),
+cartes en verre, cibles tactiles de 56 px. Une alerte **critique** prend tout l'écran (pulsation
+terracotta → encre, grande icône, un seul bouton « J'ai compris ») avec son (Web Audio) et
+vibration ; une alerte attention sonne une fois, sans bloquer l'écran.
+
+### Démo jury en 2 minutes : le coup de chaleur
+
+1. **0:00** — ouvrir **Accueil** : l'intro compte jusqu'à 100, faire défiler à travers la carte
+   de verre jusqu'à « Tout est prêt », cliquer **Entrer dans le cockpit**.
+2. **0:20** — Cockpit : 47 °C l'après-midi, vent, constantes, robots QrX16 (mule) et CH2019
+   (garde, détection de serpents), prévisions avec risque de tempête.
+3. **0:40** — onglet **bodyHealth**, scénario **Coup de chaleur** : la peau du corps 3D vire au
+   rouge, cœur et cerveau pulsent, la conduite à tenir s'affiche, l'escalade vers le QG démarre
+   (15 s). La carte météo signale la chaleur (extrême l'après-midi, en hausse le matin).
+4. **1:05** — revenir au **Cockpit** : l'alerte critique prend tout l'écran, sonne et vibre ;
+   un seul geste, **J'ai compris**.
+5. **1:20** — **Check-list** : vérification de sortie → verdict prêt / pas prêt et pourquoi
+   (eau, batteries, matériel).
+6. **1:35** — **IA** : la mission MCP `preparer_sortie` enchaîne `find_safe_window` (prochain
+   créneau sous X °C et sans tempête) pour décider du départ en raid ; ses propositions
+   attendent un clic humain sur le cockpit (voir [docs/MCP.md](docs/MCP.md)).
+7. **1:50** — **QG** : la synthèse « Star Command » (nominal / attention / danger) résume l'état
+   de l'explorateur pour le QG, sans appel radio.
+
 ## Les 4 chantiers du sujet
 
 Chaque chantier = un module backend + une page front, pour travailler en parallèle sans conflits.
@@ -69,6 +107,10 @@ Socle commun :
 | POST | `/api/bodyhealth/sensor` · `/scenario` · `/reset` | bracelet relié ou non, scénarios de démo, retour aux capteurs |
 | POST | `/api/bodyhealth/incidents/{id}/ack` · `/resolve` | « Je vais bien » (stoppe l'escalade de 15 s) · résoudre |
 | GET/POST | `/api/bodyhealth/sos` · POST `/sos/{id}/ack` | journal SOS / SOS manuel vers le QG · acquitter |
+| POST | `/api/escape/games` | Cyber Escape : nouvelle partie d’entraînement (chrono serveur) |
+| GET | `/api/escape/games/{id}` · `/files/{nom}?source=` | état de la partie · fichiers des énigmes déverrouillés |
+| POST | `/api/escape/games/{id}/answer` · `/hint` · `/abandon` | réponse vérifiée côté serveur · indice (−15 s) · abandon |
+| GET | `/api/escape/record` | meilleur score |
 | GET | `/api/admin/logs`, `/api/admin/logs/stats` | explorateur de logs |
 | POST | `/api/debug/fail?kind=` | démo : `error`, `db`, `panic` |
 | POST | `/mcp` | serveur MCP |
@@ -81,6 +123,7 @@ Socle commun :
 | **curl-moi ça** | `curl <host>/` affiche le cockpit, les alertes et les prévisions en texte UTF-8 sur 80 colonnes. Aussi `/api/cockpit`, `/api/alerts`, `/api/hq/summary`. `?format=text` pour forcer. |
 | **Un café, deux sucres, trois erreurs dans les logs** | logs JSON (stdout + mémoire), `request_id` partout, composants métier (`alerts`, `checklist`, `vigilance`, `mcp`…), page `#/admin/logs`. |
 | **IA qu'à demander (MCP)** | 10 outils dont `find_safe_window` (créneau de sortie sûr), clés lecteur / opérateur, propositions validées par un clic humain sur le cockpit (aucun outil pour valider), mode jury, bouclier anti-injection, prompts et ressources, activité en direct sur la page `#/ia`. Guide et démo : [docs/MCP.md](docs/MCP.md). |
+| **Cyber Escape** | Page `#/escape` : le robot mule QrX16 est piraté, 5 énigmes dans une console (César, réseau, hameçonnage, secret dans le code source, binaire ASCII) pour le reconstruire en 3D avant le coup de chaleur. Réponses, chrono et score vérifiés par `app/escape.py`. Guide : [docs/CYBER_ESCAPE.md](docs/CYBER_ESCAPE.md). |
 
 Avant de commencer : [REGLES_EQUIPE.md](REGLES_EQUIPE.md) (règles de la nuit), puis
 [CONTRIBUTING.md](CONTRIBUTING.md) (comment coder et tester).
